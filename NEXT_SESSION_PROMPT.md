@@ -1,59 +1,53 @@
 Lost Boys Demolition ops system. Read CLAUDE.md, then DISCOVERY_2026-07-31.md (business ground truth), then
 BUILD_PLAN.md (`AMENDED 2026-09-02` block), then the APPROVED spec
 `docs/superpowers/specs/2026-09-02-estimate-builder-redesign-design.md` and plan
-`docs/superpowers/plans/2026-09-02-estimate-builder-redesign.md`, then the **Session 18 BUILD_LOG entry
-(2026-09-08)** — it is the state of record for the branch you are about to gate.
+`docs/superpowers/plans/2026-09-02-estimate-builder-redesign.md`, then the **Session 19 BUILD_LOG entry
+(2026-09-08)** — it is the state of record for the branch you are about to finish and gate.
 
-## ▶️ THIS SESSION = finish W (fix round 2), then WAVE 2 of the estimate builder redesign: whole-branch review, then Matt's gates
+## ▶️ THIS SESSION = the FINAL FIX WAVE of the estimate builder redesign, then Matt's gates
 
-**FIRST TASK — W fix round 2 (Matt held it at Session 18 close):** dispatch a fresh sonnet implementer on
-`.superpowers/sdd/2026-09-02-estimate-builder-redesign/task-W-fix2-brief.md` (three items: no drafts in revise mode;
-the one-time draft-route flip becomes a real `router.replace`; `window.scrollTo` on step change), then a scoped
-re-review (fable) of that diff. Only then start step 2 below.
+Sessions 18–19 built, fix-looped, and whole-branch-reviewed everything on branch **`claude/estimate-redesign`**
+(worktree `.claude/worktrees/estimate-redesign`, from main `41098b2`, head `99d31d4`, 35 commits, pushed to origin).
+**Nothing is merged or applied.** The whole-branch review verdict is **"Ready to merge WITH FIXES"** — 0 Critical,
+3 Important, every mechanical assertion passing, migration assessed safe. The git-ignored ledger directory
+`.superpowers/sdd/2026-09-02-estimate-builder-redesign/` (same machine) holds everything: `progress.md` (every
+ruling), `final-review.md` (the verdict + attention-list triage), **`final-fix-wave-brief.md` (the staged first
+task — rulings already decided)**, `gate-sequence.md` (Matt's gates, written out), `final-review-attention.md`.
 
-Session 18 built and adversarially reviewed every lane (Waves 0 + 1) on branch **`claude/estimate-redesign`**
-(worktree `.claude/worktrees/estimate-redesign`, from main `41098b2`, 31 commits, head `ac24f76`). **Nothing is merged
-or applied.** The session ledger with every ruling and deferred finding is git-ignored at
-`.superpowers/sdd/2026-09-02-estimate-builder-redesign/progress.md` (same machine) — read it first; the
-per-lane reports and review packages sit beside it (`task-*-report.md`, `task-W-review-1.md`).
+**Implementers = Fable 5.1 (Matt's directive, Session 19). Reviews = Fable. Orchestrator writes nothing in the codebase.**
 
-Sequence (Matt's per-step go at every gate; delete nothing; never `git add -A`):
-1. **Reconcile:** `cd .claude/worktrees/estimate-redesign && git log --oneline main..HEAD`; confirm `web/.env.local`
-   exists there (copy from `web/` if not — the secret guard blocks the agent from copying it).
-2. **Full suites** in the worktree: `cd web && npx vitest run` (Session 18 close: 1131/1131), `deno task test`
-   (411, golden intact), `npm run lint` (0 errors), `npm run build` (green).
-3. **Whole-branch adversarial review** (fable) over `git merge-base main HEAD..HEAD` with the plan's attention
-   list PLUS the deferred items in the ledger (Banner `role="alert"` on warning tones; `QUERY_ROW_CAP` ×3;
-   `DraftDiscardButton`/`listFilters` placement; wizard footer vs `BottomNav` overlap; `city` has no input;
-   picker-hint copy; the migration guard summing jsonb input). ONE fix wave (sonnet) → ONE scoped re-review →
-   adjudicate residuals.
-4. **STOP for Matt — gates in this order, same window:** (a) migration `20260903120000_estimate_redesign_schema.sql`
-   to production via the runbook (`confirm_cost`-free: production apply is `apply_migration`; then catalog
-   asserts + `get_advisors`; expect `estimates`=21 and line-item count unchanged); (b) merge (prove the merged
-   `web/`+`supabase/` trees byte-identical to the reviewed branch, as Session 15); (c) Vercel deploy verify:
-   `/` 307→`/jobs` anon, `/jobs` 200 anon, `/estimates` + `/estimates/new` 200, `/estimates/drafts/<uuid>` 404
-   for a random uuid; set nothing in Vercel (`OWNER_AUTH_ENABLED` stays unset = dormant); (d) **Matt's phone
-   smoke on ONE real estimate (≥1431)** — the checklist is in `task-W-review-1.md` "Phone smoke must cover"
-   (GHL-first link present; draft save → kill tab → resume from `/estimates/drafts/<id>` → save; revise an
-   overridden v1 and confirm stored `customer_price` == screen; no iOS zoom on the price field; segmented
-   defaults persisted; reason chips → `quote_override_reason`; Record only; breakdown → `estimate_financial_details`;
-   Save and send → GHL fields + draft doc with per-line prices as typed); (e) BUILD_LOG/CLAUDE.md/NEXT_SESSION_PROMPT
-   close; list the five unreferenced files (`EstimateBuilder.tsx`, `LineItemCard.tsx`, `ScopePickerSheet.tsx`,
-   `StickyTotalBar.tsx`, `allocation.ts`, plus `Field.tsx`/`PresetChips.tsx`/`SegmentedControl.tsx` under the
-   old `_components`) for Matt's per-item deletion OK.
-5. **Deploy-ordering rule (S1 review):** migration and web deploy land together — the OLD app sends lines without
-   `customer_price`, so the guard rejects itemized creates from it once live; the NEW app needs the drafts RPCs.
+Sequence (delete nothing; never `git add -A`; pathspec commits only; absolute paths for ledger writes):
+1. **Reconcile:** `cd .claude/worktrees/estimate-redesign && git status && git log --oneline main..HEAD | head -3`
+   (expect clean, head `99d31d4` + this docs commit); confirm `web/.env.local` exists there.
+2. **Final fix wave — ONE implementer (Fable) on `final-fix-wave-brief.md`:** Important 1 (hide `QuoteOverridePanel`
+   when any line has `customer_price ≠ 0` + server guard in `updateQuote`), Important 2 (revise CARRIES the parent's
+   allocation: `pricesTouched=true`, `quotedPrice`/reason seeded), Important 3 (`listDrafts` degrades, never throws),
+   plus the six folded minors. Then **ONE scoped re-review (Fable)** via `scripts/review-package PLAN 99d31d4 HEAD`;
+   adjudicate residuals (park with rulings; no second fix wave). Full suites: `cd web && npx vitest run` (≥1143),
+   `deno task test` (411, golden intact), `npm run lint` (0 errors / 1 warning), `npm run build` green.
+3. **STOP for Matt — gates per `gate-sequence.md`, each on his explicit go, ALL IN ONE SITTING:** (a) migration
+   `20260903120000_estimate_redesign_schema.sql` → production via the runbook (`apply_migration` with the exact
+   committed SQL; then catalog asserts: estimates 21, line items 18, `estimate_drafts` 0 rows/no policies/no anon
+   privs, immutability def has both new columns, `get_advisors` clean, head `20260903120000` = 40); (b) merge
+   (prove the merged `web/`+`supabase/` trees byte-identical to the reviewed branch, as Session 15); (c) Vercel deploy
+   verify: `/` 307→`/jobs` anon, `/jobs` 200 anon, `/estimates` + `/estimates/new` 200, `/estimates/drafts/<random
+   uuid>` 404; `OWNER_AUTH_ENABLED` stays UNSET (dormant); (d) **Matt's phone smoke on ONE real estimate (≥1431)** —
+   the checklist in `gate-sequence.md` Gate 4 (draft save on step 2 → URL flips → kill tab → resume from the list;
+   line-price edit + reason chip; Save and send lands on the DETAIL page, give it a beat, refresh, PushPanel shows the
+   doc; GHL doc lines = typed prices, opportunity value = quoted price; GHL-first draft round-trip keeps the link);
+   (e) BUILD_LOG/CLAUDE.md/NEXT_SESSION_PROMPT/memory close; list the five unreferenced files
+   (`EstimateBuilder.tsx`, `LineItemCard.tsx`, `ScopePickerSheet.tsx`, `StickyTotalBar.tsx`, `lib/ghl/allocation.ts`)
+   for Matt's per-item deletion OK.
+4. **Deploy-ordering rule (S1 review + final review):** migration FIRST, then merge+deploy, ~minutes apart — the OLD
+   app sends lines without `customer_price` (guard rejects itemized creates until the deploy), and the NEW app throws
+   on `/estimates` until the drafts table exists.
 
-**Rulings made in Session 18 (rework any you disagree with):** zero scope lines → zero stored line items (doc/notes
-fall back to "Demolition services"); the six economics inputs are server-derived, dump cost = loads ×
-`estimated_dump_cost_per_load` (65); drafts are team-shared, last write wins, no revision guard; health tone map =
-live `/jobs` tiers (at_risk→danger, watch→warning); dashed chip = action; Button primary = 50px; business name
-persisted only for Contractor; revise breakdown collapsed unless materials/rentals/subs > 0; legacy all-zero lines →
-single fallback line in doc + notes (names kept unpriced in notes); web classifier owns `already promoted`;
-`listDrafts` caps at 1000 then slices; HealthBanner is a raw div (no `role`); audit timestamps render Denver
-(`denverDateTime`); W: `initialStep` prop, `getDraftAny` + redirect for promoted drafts, `/new` → `/estimates/drafts/<id>`
-after the first save, Residential/Homeowner seeded as real defaults, primary action stays in the fixed footer;
-`OWNER_AUTH_ENABLED` dormant = the ruled state; L1+L2 were one dispatch; S1 owned the `schedule_estimate` fixture fix.
+**Rulings made in Sessions 18–19 (rework any you disagree with):** Session 18's list is in the Session 18 BUILD_LOG
+entry. Session 19 added: W round 3 = durable `ghlIdentity` in the draft payload (not URL carry-through); W round 4 =
+the component never calls `history.replaceState` while its own navigation may be pending (`chooseUrlWriter`;
+`router.replace` is the sole URL writer while the flip is owed; `handleNewEstimate` navigates-and-returns); the
+three Important rulings above; Important 3 overrides the throw-don't-degrade convention for the OPEN drafts path
+only; drafts-route "Save and send" lands on detail with the push off-screen (accepted, follow-up).
 
 **After this build:** 8b as the status action + engine manual-phase rules —
 `docs/superpowers/plans/2026-09-02-v2-task8b-status-action-staged.md`. Adoption checklist (Matt-owned):
@@ -65,8 +59,9 @@ after the first save, Residential/Homeowner seeded as real defaults, primary act
 authenticated JOB-1104 re-drag. **Cleanup pending Matt's per-item OK:** branch `claude/v2-task8a-owner-auth` +
 worktree `.claude/worktrees/task8a` (merged), its SDD ledger, GHL TEST opportunity `UuTLn5Xg2Bb9EEj4UUBv`.
 BL-6 echo-guard design draft awaiting Matt's review. JOB-1107/1108 residue KEPT permanently (do not re-ask).
-Dane's owner invite deferred (auth dormant). Session-open metric: Airtable `Estimates` last ID (**369** on
-2026-09-08; baseline 360) vs app estimates (21, max 1430, first real ≥1431).
+Dane's owner invite deferred (auth dormant). Session-open metric: Airtable `Estimates` last ID (**372** on
+2026-09-08 afternoon, +12 real Fillout estimates since the 2026-09-02 baseline of 360) vs app estimates (21, max
+1430, first real ≥1431).
 
 ## State
 
@@ -74,16 +69,8 @@ Dane's owner invite deferred (auth dormant). Session-open metric: Airtable `Esti
 `/jobs/*` owner-gated; `/estimates` open with the picker). Live functions unchanged: `ghl-job-webhook` v25
 (flag=false permanent), `crew-night-before` v11, `airtable-client-sync` v29, `integration-dispatcher` v1 (cron `*/5`),
 `google-calendar-webhook` v2 (cron `7,37`). **Migration head `20260826180811` (39 applied — the redesign migration
-is on the branch only).** `jobs` = 6 cancelled TEST rows; 0 open alerts; `SLACK_TEST_CHANNEL_OVERRIDE` ABSENT. Matt =
-`workforce_profiles` owner/active (sign-in `matt@lostboysdemolition.com`; dormant once merged). Suites at last merge:
-web 811/811, deno 411/411 (golden intact). Branch suites at Session 18 close: 1131/1131 web, 411 deno.
-
-## Standing instructions (unchanged)
-
-Delete nothing without Matt's express per-item approval; never `git add -A`. Every build task gates on adversarial
-review (+ runbook cycle for any migration) + Matt's per-task prod-apply/merge yes. Anything applied to Supabase
-committed same session. BUILD_LOG entry at every session close. Sonnet implements, the strongest available model
-adversarially reviews. Concurrency REQUIRED where it doesn't impact quality/integrity; **pathspec commits only in
-shared worktrees** (`git commit -m … -- <paths>`). **Three functions deploy ONLY via the `--no-verify-jwt` +
-readback invariant: `ghl-job-webhook`, `integration-dispatcher`, `google-calendar-webhook`.** Pipeline Reference
-base `appA7uj7FhnPp9Bvg` = Field Registry / Secrets (names only) / People & IDs.
+is on the branch only; `estimate_drafts` does not exist in production).** `jobs` = 6 cancelled TEST rows; 0 open
+alerts; `SLACK_TEST_CHANNEL_OVERRIDE` ABSENT. Matt = `workforce_profiles` owner/active (sign-in
+`matt@lostboysdemolition.com`; dormant once merged). Suites at last merge: web 811/811, deno 411/411 (golden
+intact). Branch suites at Session 19 close (`99d31d4`): web 1143/1143, deno 411/411, lint 0 errors / 1 warning,
+build green, pricing.ts branch diff empty.
