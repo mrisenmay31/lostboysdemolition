@@ -366,7 +366,7 @@ export function ForecastOverridePanel({
 
           {pickerGate && !estimator ? (
             <p className="text-xs font-medium text-muted">
-              Pick who's estimating first — tap a name up top.
+              Pick who&apos;s estimating first — tap a name up top.
             </p>
           ) : null}
 
