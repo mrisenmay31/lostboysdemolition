@@ -81,6 +81,28 @@ describe("validateEstimateDraft — new nullable fields (estimate redesign, Sess
     const result = validateEstimateDraft(baseQuickDraft({ requestedStartDate: null }));
     expect(result.success).toBe(true);
   });
+
+  // Fix round 2 (review-caught): fix round 1 added the regex but never
+  // added the rejection test proving it actually fires.
+  it("rejects requestedStartDate in MM/DD/YYYY form", () => {
+    const result = validateEstimateDraft(baseQuickDraft({ requestedStartDate: "10/01/2026" }));
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.errors.some((e) => e.includes("requestedStartDate must be YYYY-MM-DD"))).toBe(
+        true,
+      );
+    }
+  });
+
+  it("rejects requestedStartDate missing zero-padding (2026-1-1)", () => {
+    const result = validateEstimateDraft(baseQuickDraft({ requestedStartDate: "2026-1-1" }));
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.errors.some((e) => e.includes("requestedStartDate must be YYYY-MM-DD"))).toBe(
+        true,
+      );
+    }
+  });
 });
 
 describe("validateEstimateDraft — otherJobCostsBreakdown reconciliation (estimate redesign, Session 18)", () => {
