@@ -31,24 +31,46 @@ export function useEstimator() {
   return { estimator, setEstimator };
 }
 
+/**
+ * Lost Boys Demolition — web app — estimate redesign, Session 18, 2026-09-08
+ * (plan Task D1). Restyled onto the mockup's `.who` chip treatment — 28px
+ * pill buttons, `--line` border, pressed = ink background / surface text —
+ * using tokens instead of zinc utility classes. `useEstimator`'s behavior
+ * (localStorage key, cross-tab sync via `storage` events, in-tab sync via
+ * the module-level listener set) is unchanged byte-for-byte; only the
+ * button markup below this hook changed.
+ */
 export default function EstimatorChip() {
   const { estimator, setEstimator } = useEstimator();
   return (
-    <div className="flex items-center gap-1">
-      {ESTIMATORS.map((name) => (
-        <button
-          key={name}
-          type="button"
-          onClick={() => setEstimator(name)}
-          className={
-            name === estimator
-              ? "rounded-full bg-zinc-900 px-3 py-1 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
-              : "rounded-full px-3 py-1 text-sm font-medium text-zinc-500 dark:text-zinc-400"
-          }
-        >
-          {name}
-        </button>
-      ))}
+    <div
+      className="flex items-center gap-1"
+      role="group"
+      aria-label="Who's estimating"
+    >
+      {ESTIMATORS.map((name) => {
+        const pressed = name === estimator;
+        return (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={pressed}
+            onClick={() => setEstimator(name)}
+            style={{
+              height: 28,
+              padding: "0 10px",
+              borderRadius: 999,
+              border: `1px solid ${pressed ? "var(--ink)" : "var(--line)"}`,
+              background: pressed ? "var(--ink)" : "transparent",
+              color: pressed ? "var(--surface)" : "var(--muted)",
+              fontSize: 12,
+              fontWeight: 600,
+            }}
+          >
+            {name}
+          </button>
+        );
+      })}
     </div>
   );
 }
