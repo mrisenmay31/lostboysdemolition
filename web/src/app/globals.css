@@ -194,15 +194,24 @@ body {
   line-height: 1.45;
 }
 
-button,
-input,
-textarea {
-  font: inherit;
-  color: inherit;
-}
+/* hotfix 2026-09-08, Session 20: pressed SegmentedControl label invisible on iOS.
+   Root cause: Tailwind 4 emits every utility class inside @layer utilities, and per the CSS
+   cascade an UNLAYERED author rule beats ANY layered rule regardless of order or specificity.
+   `color: inherit` here was unlayered, so it overrode text-* utilities on every <button> in the
+   app (pressed segment/chip labels, primary/danger Button text). Tailwind's own preflight already
+   sets `button { color: inherit }` inside @layer base, which utilities correctly beat — so moving
+   this block into @layer base restores that same, correct precedence. */
+@layer base {
+  button,
+  input,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
 
-button {
-  cursor: pointer;
+  button {
+    cursor: pointer;
+  }
 }
 
 :focus-visible {
