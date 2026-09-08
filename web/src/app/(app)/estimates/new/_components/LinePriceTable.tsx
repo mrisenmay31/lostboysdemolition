@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { currency, currency2 } from "@/lib/format";
+import { useEffect, useRef, useState } from "react";
+import { currency2 } from "@/lib/format";
 import type { LineItemDraft } from "@/lib/estimates/types";
 import { parsePriceInput } from "../_lib/priceInput";
 
@@ -28,6 +28,17 @@ import { parsePriceInput } from "../_lib/priceInput";
  * `hidden` the way the static mockup does), so a Financial-step edit that
  * ran `resetLinePrices` before the estimator returns to Review is never
  * shown stale.
+ *
+ * Fix round 1 (adversarial review, C3): the reducer's `SET_STEP` now
+ * reconciles untouched prices INLINE the moment step 4 is entered (see
+ * `wizardReducer.ts`), so this component's first render already has
+ * correct `customerPrice` values — that closes the main bug (revise
+ * showing the parent's stale prices while Total/recon showed the fresh
+ * split). `LinePriceRow` ALSO resyncs its own raw text whenever
+ * `customerPrice` changes for a reason other than its own edit (a
+ * `lastCommittedRef` distinguishes "I just typed this" from "something
+ * external changed this"), as defense-in-depth against any future
+ * reconciliation path that doesn't go through a full remount.
  */
 export interface LinePriceTableProps {
   jobName: string;
@@ -56,10 +67,25 @@ function LinePriceRow({
   onEditLine: (index: number, price: number) => void;
 }) {
   const [raw, setRaw] = useState(() => currency2(line.customerPrice).replace(/[^0-9.]/g, ""));
+  // Fix round 1 (C3, second half): tracks the price WE most recently
+  // committed via our own edit, so the effect below can tell "the prop
+  // changed because I typed it" (leave `raw` — the live keystrokes —
+  // alone) apart from "the prop changed for some other reason" (an
+  // external reconciliation; resync `raw` to match).
+  const lastCommittedRef = useRef(line.customerPrice);
+
+  useEffect(() => {
+    if (line.customerPrice !== lastCommittedRef.current) {
+      setRaw(currency2(line.customerPrice).replace(/[^0-9.]/g, ""));
+      lastCommittedRef.current = line.customerPrice;
+    }
+  }, [line.customerPrice]);
 
   function handleChange(value: string) {
     setRaw(value);
-    onEditLine(index, parsePriceInput(value));
+    const parsed = parsePriceInput(value);
+    lastCommittedRef.current = parsed;
+    onEditLine(index, parsed);
   }
 
   return (
@@ -73,13 +99,16 @@ function LinePriceRow({
         ) : null}
       </td>
       <td className="border-b border-line-soft py-2.5 text-right align-top">
+        {/* Fix round 1 (I4): 16px (`text-[16px]`), not `text-sm` (14px) —
+            spec §5 ("16px inputs, no iOS zoom") wins over the mockup's
+            literal 14px `.doc td .input`. */}
         <input
           type="text"
           inputMode="decimal"
           aria-label={`Price for ${line.name}`}
           value={raw}
           onChange={(e) => handleChange(e.target.value)}
-          className="h-9 w-24 rounded-[8px] border border-line bg-surface text-right text-sm font-bold tabular-nums"
+          className="h-9 w-24 rounded-[8px] border border-line bg-surface text-right text-[16px] font-bold tabular-nums"
         />
       </td>
     </tr>
@@ -162,8 +191,11 @@ export function LinePriceTable({
         <tfoot>
           <tr>
             <td className="pt-2.5 text-base font-extrabold">Total</td>
+            {/* Fix round 1 (I5): currency2 — rows carry cents, so the
+                whole-dollar `currency()` formatter could visibly disagree
+                with the sum of the rows above it. */}
             <td className="pt-2.5 text-right text-base font-extrabold tabular-nums">
-              {currency(lineSum)}
+              {currency2(lineSum)}
             </td>
           </tr>
         </tfoot>
@@ -178,9 +210,9 @@ export function LinePriceTable({
         <span>
           {reconOk
             ? "Lines match the total"
-            : `${diff > 0 ? "Over" : "Under"} the calculated bid by ${currency(Math.abs(diff))}`}
+            : `${diff > 0 ? "Over" : "Under"} the calculated bid by ${currency2(Math.abs(diff))}`}
         </span>
-        <span className="tabular-nums">{currency(lineSum)}</span>
+        <span className="tabular-nums">{currency2(lineSum)}</span>
       </div>
 
       {jobDetails ? (
