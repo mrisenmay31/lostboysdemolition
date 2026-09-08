@@ -7,6 +7,7 @@ import { getDraft } from "@/lib/estimates/drafts";
 import { parseWizardState } from "@/lib/estimates/wizard";
 import { isValidEstimateId } from "@/lib/estimates/ids";
 import { EstimateWizard } from "../../new/EstimateWizard";
+import { clampStep } from "../../new/_lib/stepQuery";
 import { DiscardDraftButton } from "./DiscardDraftButton";
 
 /**
@@ -96,6 +97,7 @@ export default async function ResumeDraftPage({
       mode="create"
       initialState={state}
       draftId={row.id}
+      initialStep={clampStep(row.current_step)}
     />
   );
 }

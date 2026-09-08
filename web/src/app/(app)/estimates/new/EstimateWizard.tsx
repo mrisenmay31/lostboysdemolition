@@ -12,7 +12,7 @@ import type { EstimatePrefill } from "@/lib/ghl/prefill";
 import type { GhlFirstIdentity } from "../actions";
 import { saveDraftAction } from "../actions";
 import { createWizardReducer, initialReducerState } from "./_lib/wizardReducer";
-import { buildStepQuery, parseStepParam, type WizardStep } from "./_lib/stepQuery";
+import { buildStepQuery, resolveInitialStep, type WizardStep } from "./_lib/stepQuery";
 import { describeMissing, nextStepLabel, STEP_NAMES } from "./_lib/stepLabels";
 import { reconcileUntouchedPrices } from "./_lib/reconcilePrices";
 import { JobStep } from "./_steps/JobStep";
@@ -43,6 +43,14 @@ export interface EstimateWizardProps {
   parentId?: string;
   initialState: WizardState;
   draftId?: string | null;
+  /** W fix 0 (controller ruling, 2026-09-08): the step to open on when the
+   *  URL carries no valid `?step=` — `drafts/[id]/page.tsx` passes the
+   *  resumed draft's own `current_step` here (clamped via `clampStep`),
+   *  per spec §3 "Drafts": "opening one resumes at the saved step on any
+   *  device". `new/page.tsx` and `[id]/revise/page.tsx` both leave this
+   *  unset, so they keep resolving to step 1 exactly as before this fix
+   *  (see `resolveInitialStep`, `_lib/stepQuery.ts`). */
+  initialStep?: WizardStep;
   ghlPrefill?: EstimatePrefill | null;
   ghlIdentity?: GhlFirstIdentity | null;
 }
@@ -54,6 +62,7 @@ export function EstimateWizard({
   parentId,
   initialState,
   draftId = null,
+  initialStep,
   ghlIdentity,
 }: EstimateWizardProps) {
   const router = useRouter();
@@ -62,11 +71,20 @@ export function EstimateWizard({
   const { estimator } = useEstimator();
 
   const reducer = createWizardReducer(ratesConfig.rates);
+  // W fix 0: resuming a draft (draftId set at construction, i.e. this
+  // mount came from `drafts/[id]/page.tsx`) reconciles untouched line
+  // prices against the CURRENT bid immediately — rates may have drifted
+  // since the draft was saved — regardless of which step it resumes at.
+  // This is the "on draft resume" leg of the addenda's rule; the
+  // "on entering Review" leg (below, the prevStepRef effect) is separate
+  // and covers every wizard — draft-resumed or not — transitioning INTO
+  // step 4 later in the session.
+  const initialData = draftId ? reconcileUntouchedPrices(initialState, ratesConfig.rates) : initialState;
   const [reducerState, dispatch] = useReducer(
     reducer,
     initialReducerState({
-      data: initialState,
-      step: parseStepParam(searchParams.get("step")) ?? 1,
+      data: initialData,
+      step: resolveInitialStep(searchParams.get("step"), initialStep),
       draftId,
     }),
   );
