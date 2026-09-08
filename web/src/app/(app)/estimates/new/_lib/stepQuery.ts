@@ -17,14 +17,29 @@ export function parseStepParam(raw: string | null | undefined): WizardStep | nul
   return n === 1 || n === 2 || n === 3 || n === 4 ? (n as WizardStep) : null;
 }
 
-/** Builds the `?step=&draft=` query string the wizard keeps the URL in
- *  sync with via `router.replace`. `draftId` is omitted entirely until a
- *  draft exists — an explicit `?draft=` key with an empty value would be
- *  a confusing thing to see in a shared URL. */
-export function buildStepQuery(step: WizardStep, draftId: string | null): string {
-  const params = new URLSearchParams();
+/**
+ * Fix round 1 (adversarial review, C1): merges `step` into the EXISTING
+ * search string instead of replacing it wholesale — the earlier
+ * `buildStepQuery` (removed this round) built a fresh `URLSearchParams`
+ * from scratch, so any OTHER param on the URL (most importantly
+ * `?ghlOpportunityId=` on `/estimates/new`) silently vanished the moment
+ * the wizard's first `router.replace` ran, which then re-rendered
+ * `new/page.tsx` without it and dropped `ghlIdentity` to `undefined` —
+ * a GHL-first estimate would save UNLINKED with no warning. This function
+ * takes the CURRENT search string (`useSearchParams().toString()`,
+ * no leading `?`) and only ever touches the `step` key, leaving every
+ * other param — known or unknown to this module — untouched.
+ *
+ * Fix round 1 (I1): `draft` is no longer ever written here at all — see
+ * `EstimateWizard.tsx`'s doc comment for why `/estimates/new` never reads
+ * `?draft=` (only `/estimates/drafts/[id]` does, as a PATH, not a query
+ * param), and to be defensive against a value carried over from an older
+ * session/bookmark, any existing `draft` key is stripped.
+ */
+export function mergeStepQuery(currentSearch: string, step: WizardStep): string {
+  const params = new URLSearchParams(currentSearch);
   params.set("step", String(step));
-  if (draftId) params.set("draft", draftId);
+  params.delete("draft");
   return `?${params.toString()}`;
 }
 

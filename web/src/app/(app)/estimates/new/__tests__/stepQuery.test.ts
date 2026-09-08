@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildStepQuery, clampStep, parseStepParam, resolveInitialStep } from "../_lib/stepQuery";
+import { clampStep, mergeStepQuery, parseStepParam, resolveInitialStep } from "../_lib/stepQuery";
 
 describe("parseStepParam", () => {
   it("parses valid steps", () => {
@@ -20,12 +20,32 @@ describe("parseStepParam", () => {
   });
 });
 
-describe("buildStepQuery", () => {
-  it("omits draft entirely when null", () => {
-    expect(buildStepQuery(1, null)).toBe("?step=1");
+// Fix round 1 (adversarial review, C1): mergeStepQuery replaces
+// buildStepQuery — it must PRESERVE every other param on the URL,
+// most importantly `?ghlOpportunityId=`.
+describe("mergeStepQuery", () => {
+  it("sets step on an empty search string", () => {
+    expect(mergeStepQuery("", 1)).toBe("?step=1");
   });
-  it("includes draft once one exists", () => {
-    expect(buildStepQuery(3, "abc-123")).toBe("?step=3&draft=abc-123");
+
+  it("preserves an existing unrelated param (the C1 regression case)", () => {
+    expect(mergeStepQuery("ghlOpportunityId=opp-1", 2)).toBe("?ghlOpportunityId=opp-1&step=2");
+  });
+
+  it("preserves MULTIPLE existing params", () => {
+    const result = mergeStepQuery("ghlOpportunityId=opp-1&foo=bar", 3);
+    const params = new URLSearchParams(result.slice(1));
+    expect(params.get("ghlOpportunityId")).toBe("opp-1");
+    expect(params.get("foo")).toBe("bar");
+    expect(params.get("step")).toBe("3");
+  });
+
+  it("overwrites an existing step value rather than duplicating it", () => {
+    expect(mergeStepQuery("step=1", 4)).toBe("?step=4");
+  });
+
+  it("drops any existing draft param (I1: /estimates/new never carries ?draft=)", () => {
+    expect(mergeStepQuery("step=2&draft=abc-123", 3)).toBe("?step=3");
   });
 });
 

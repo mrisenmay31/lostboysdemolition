@@ -1,21 +1,13 @@
 "use client";
 
-import { useState } from "react";
 import { computeEstimate } from "@/lib/pricing";
 import type { RatesConfig } from "@/lib/rates";
 import { Banner, Button, Card, TotalBand } from "@/components/ui";
 import { pct1 } from "@/lib/format";
-import {
-  stepIsComplete,
-  wizardStateToEstimateDraft,
-  type WizardState,
-} from "@/lib/estimates/wizard";
+import type { WizardState } from "@/lib/estimates/wizard";
 import { parseNonNegativeDecimal } from "@/lib/estimates/builderLogic";
 import type { EstimateRow } from "@/lib/estimates/types";
-import { createEstimateAction, newVersionAction, pushEstimateAction } from "../../actions";
-import type { GhlFirstIdentity } from "../../actions";
 import { wizardStateToEstimateInputs } from "../_lib/estimateInputs";
-import { describeMissing } from "../_lib/stepLabels";
 import { LinePriceTable } from "../_components/LinePriceTable";
 import { QuoteReasonChips } from "../_components/QuoteReasonChips";
 
@@ -24,9 +16,22 @@ import { QuoteReasonChips } from "../_components/QuoteReasonChips";
  * 2026-09-08, spec §3 Step 4. The Total-bid band (quote-aware) + the
  * customer document (`LinePriceTable`) + the required reason chips when
  * an override is active + Record-only switch + internal summary + the
- * three save actions. Success is a WIZARD-level concern (`onSaved`) —
- * `EstimateWizard.tsx` swaps in a dedicated success screen, mirroring the
- * old builder's pattern of replacing the whole shell, not just this step.
+ * SECONDARY "Save estimate" (no push) button. Success is a WIZARD-level
+ * concern — `EstimateWizard.tsx` swaps in a dedicated success screen,
+ * mirroring the old builder's pattern of replacing the whole shell, not
+ * just this step.
+ *
+ * Fix round 1 (adversarial review, I6): the save orchestration itself
+ * (`handleSave`, `savingKind`/error state) moved UP into `EstimateWizard`,
+ * because its PRIMARY action ("Save and send to GHL", or "Save estimate"
+ * itself when Record only is on) now lives in the wizard's fixed footer
+ * (mockup line 250), not in this step's own content — a footer button and
+ * a content button can't share one component's local state. This
+ * component is now a mostly-presentational view over props the wizard
+ * computes; it keeps only the SECONDARY no-push "Save estimate" button,
+ * shown solely when the footer's primary is the SEND action (Record only
+ * off) — when Record only is on, the footer's primary already IS "Save
+ * estimate", so a second identical button here would be redundant.
  */
 export interface SavedEstimateResult {
   estimate: EstimateRow;
@@ -39,80 +44,36 @@ export interface ReviewStepProps {
   state: WizardState;
   ratesConfig: RatesConfig;
   estimator: string | null;
-  mode: "create" | "revise";
-  parentId?: string;
-  draftId: string | null;
-  ghlIdentity?: GhlFirstIdentity | null;
   patch: (partial: Partial<WizardState>) => void;
   onEditLine: (index: number, price: number) => void;
-  onSaved: (result: SavedEstimateResult) => void;
+  /** The in-content secondary "Save estimate" (no push) action. */
+  onSaveEstimateOnly: () => void;
+  savingKind: "send" | "save" | null;
+  error: string | null;
+  fieldErrors: string[];
+  /** Fix round 1 (M3): `stepIsComplete(4, state).ok`, computed once by the
+   *  wizard — disables the secondary Save button the same way steps 1-3
+   *  disable Next (the wizard's footer shows the matching missing-field
+   *  hint). */
+  stepComplete: boolean;
 }
 
 export function ReviewStep({
   state,
   ratesConfig,
   estimator,
-  mode,
-  parentId,
-  draftId,
-  ghlIdentity,
   patch,
   onEditLine,
-  onSaved,
+  onSaveEstimateOnly,
+  savingKind,
+  error,
+  fieldErrors,
+  stepComplete,
 }: ReviewStepProps) {
-  const [savingKind, setSavingKind] = useState<"send" | "save" | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<string[]>([]);
-
   const outputs = computeEstimate(wizardStateToEstimateInputs(state), ratesConfig.rates);
   const jobSpecificCosts = wizardStateToEstimateInputs(state).jobSpecificCosts;
   const hours = parseNonNegativeDecimal(state.totalJobHoursRaw);
   const loads = parseNonNegativeDecimal(state.dumpCountRaw);
-
-  async function handleSave(push: boolean) {
-    setError(null);
-    setFieldErrors([]);
-
-    if (!estimator) {
-      setError("Pick who's estimating first.");
-      return;
-    }
-    const check = stepIsComplete(4, state);
-    if (!check.ok) {
-      setError(`Missing: ${describeMissing(check.missing)}`);
-      return;
-    }
-
-    setSavingKind(push ? "send" : "save");
-    const draft = wizardStateToEstimateDraft(state);
-    try {
-      const result =
-        mode === "revise" && parentId
-          ? await newVersionAction(parentId, draft, estimator, draftId ?? undefined)
-          : await createEstimateAction(draft, estimator, ghlIdentity ?? undefined, draftId ?? undefined);
-
-      if (!result.ok) {
-        setError(result.error);
-        setFieldErrors(result.fieldErrors ?? []);
-        return;
-      }
-
-      let pushWarning: string | undefined;
-      if (push) {
-        const pushResult = await pushEstimateAction(result.estimate.id);
-        if (!pushResult.ok) pushWarning = pushResult.error;
-      }
-
-      onSaved({
-        estimate: result.estimate,
-        ...(pushWarning ? { pushWarning } : {}),
-        ...(result.linkWarning ? { linkWarning: result.linkWarning } : {}),
-        ...(result.draftWarning ? { draftWarning: result.draftWarning } : {}),
-      });
-    } finally {
-      setSavingKind(null);
-    }
-  }
 
   return (
     <div className="grid gap-3">
@@ -210,16 +171,15 @@ export function ReviewStep({
         </Banner>
       ) : null}
 
-      <div className="grid gap-2">
-        {!state.isPathB ? (
-          <Button variant="primary" disabled={savingKind !== null} onClick={() => handleSave(true)}>
-            {savingKind === "send" ? "Saving…" : "Save and send to GHL"}
-          </Button>
-        ) : null}
-        <Button variant="secondary" disabled={savingKind !== null} onClick={() => handleSave(false)}>
+      {!state.isPathB ? (
+        <Button
+          variant="secondary"
+          disabled={savingKind !== null || !stepComplete}
+          onClick={onSaveEstimateOnly}
+        >
           {savingKind === "save" ? "Saving…" : "Save estimate"}
         </Button>
-      </div>
+      ) : null}
     </div>
   );
 }

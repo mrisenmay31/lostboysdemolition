@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { loadRatesConfig } from "@/lib/rates";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { ScopeLibraryItem } from "@/lib/estimates/builderLogic";
-import { getDraft } from "@/lib/estimates/drafts";
+import { getDraftAny } from "@/lib/estimates/drafts";
 import { parseWizardState } from "@/lib/estimates/wizard";
 import { isValidEstimateId } from "@/lib/estimates/ids";
 import { EstimateWizard } from "../../new/EstimateWizard";
@@ -12,9 +12,22 @@ import { DiscardDraftButton } from "./DiscardDraftButton";
 
 /**
  * Server shell for resuming a saved draft (estimate redesign, Session 18,
- * 2026-09-08, spec §3 "Drafts" / plan Task W4). `getDraft(id)` returns
- * `null` for a missing, discarded, OR already-promoted draft (all three
- * read as "gone" — `drafts.ts`'s own doc comment) — that 404s the route.
+ * 2026-09-08, spec §3 "Drafts" / plan Task W4).
+ *
+ * Fix round 1 (adversarial review, C2): this route uses `getDraftAny`, NOT
+ * `getDraft` — `getDraft`'s "promoted/discarded reads as gone" contract is
+ * exactly wrong here. A successful save from THIS page calls
+ * `markDraftPromoted` then `revalidatePath("/estimates")`, which re-renders
+ * this same route out from under the wizard's own success screen; with
+ * `getDraft`, that automatic re-render would 404 a page that just
+ * successfully saved. `getDraftAny` returns the row's real state so the
+ * three outcomes are handled explicitly:
+ *   - missing (or a malformed id) -> `notFound()`.
+ *   - promoted -> `redirect()` to the estimate it became — the estimator
+ *     lands on the real saved estimate instead of a 404 or a stale wizard.
+ *   - discarded -> a friendly "this draft was discarded" page.
+ *   - otherwise -> resume as normal.
+ *
  * `parseWizardState(row.payload)` returning `null` means the stored
  * payload doesn't match the current `WizardState` shape (a corrupted blob,
  * or one written by a since-changed schema version) — rather than 404 or
@@ -38,9 +51,30 @@ export default async function ResumeDraftPage({
     notFound();
   }
 
-  const row = await getDraft(id);
+  const row = await getDraftAny(id);
   if (!row) {
     notFound();
+  }
+
+  if (row.promoted_estimate_id) {
+    redirect(`/estimates/${row.promoted_estimate_id}`);
+  }
+
+  if (row.discarded_at) {
+    return (
+      <div className="mx-auto flex w-full max-w-lg flex-col gap-4 p-4">
+        <h1 className="m-0 text-xl font-bold">This draft was discarded</h1>
+        <p className="m-0 text-sm text-muted">
+          It can&apos;t be resumed. Start a fresh estimate, or pick a different one from the list.
+        </p>
+        <Link
+          href="/estimates"
+          className="flex h-[50px] items-center justify-center rounded-[12px] border border-line bg-surface text-[15px] font-bold text-ink"
+        >
+          Back to estimates
+        </Link>
+      </div>
+    );
   }
 
   const state = parseWizardState(row.payload);

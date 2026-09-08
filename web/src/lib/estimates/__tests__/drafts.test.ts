@@ -38,6 +38,7 @@ import {
   classifyDraftRpcError,
   discardDraft,
   getDraft,
+  getDraftAny,
   listDrafts,
   markDraftPromoted,
   upsertDraft,
@@ -208,6 +209,49 @@ describe("getDraft", () => {
     fromMock.mockReturnValue(selectChain({ data: null, error: { message: "connection reset" } }));
 
     await expect(getDraft(VALID_ID)).rejects.toThrow("getDraft: query failed: connection reset");
+  });
+});
+
+// ============================================================
+// getDraftAny (fix round 1, adversarial review, C2)
+// ============================================================
+
+describe("getDraftAny", () => {
+  it("returns the row when found, not discarded, not promoted", async () => {
+    fromMock.mockReturnValue(selectChain({ data: draftRow(), error: null }));
+
+    expect(await getDraftAny(VALID_ID)).toEqual(draftRow());
+  });
+
+  it("returns the row AS-IS when promoted — unlike getDraft, does not collapse to null", async () => {
+    const promoted = draftRow({ promoted_estimate_id: OTHER_VALID_ID });
+    fromMock.mockReturnValue(selectChain({ data: promoted, error: null }));
+
+    expect(await getDraftAny(VALID_ID)).toEqual(promoted);
+  });
+
+  it("returns the row AS-IS when discarded — unlike getDraft, does not collapse to null", async () => {
+    const discarded = draftRow({ discarded_at: "2026-09-08T01:00:00Z" });
+    fromMock.mockReturnValue(selectChain({ data: discarded, error: null }));
+
+    expect(await getDraftAny(VALID_ID)).toEqual(discarded);
+  });
+
+  it("returns null when no row is found", async () => {
+    fromMock.mockReturnValue(selectChain({ data: null, error: null }));
+
+    expect(await getDraftAny(VALID_ID)).toBeNull();
+  });
+
+  it("returns null (not a throw) for a malformed id, WITHOUT querying", async () => {
+    expect(await getDraftAny("not-a-uuid")).toBeNull();
+    expect(fromMock).not.toHaveBeenCalled();
+  });
+
+  it("throws a plain Error when the query itself fails", async () => {
+    fromMock.mockReturnValue(selectChain({ data: null, error: { message: "connection reset" } }));
+
+    await expect(getDraftAny(VALID_ID)).rejects.toThrow("getDraftAny: query failed: connection reset");
   });
 });
 

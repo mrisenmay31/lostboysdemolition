@@ -207,6 +207,45 @@ export async function getDraft(id: string): Promise<EstimateDraftRow | null> {
 }
 
 /**
+ * Fix round 1 (adversarial review, C2, controller-authorized ONE additive
+ * function): like `getDraft`, but does NOT collapse a promoted or
+ * discarded row to `null` — it returns the row's actual state regardless.
+ * `null` only for a missing row or a malformed id (mirrors `getDraft`'s
+ * validation, but returns `null` instead of throwing — this function's
+ * whole point is to hand its caller enough information to render three
+ * DIFFERENT outcomes, and an invalid id is just one more variant of
+ * "nothing to show", not a system failure worth a thrown error).
+ *
+ * Needed because `getDraft`'s "promoted/discarded reads as gone" contract
+ * is exactly wrong for `drafts/[id]/page.tsx`: a successful save from that
+ * page calls `markDraftPromoted` then `revalidatePath("/estimates")`,
+ * which re-renders THIS SAME route out from under the wizard's own
+ * success screen — with `getDraft`, that re-render would call `notFound()`
+ * on a promoted draft and replace "Estimate saved" with a 404. Callers
+ * that must distinguish promoted/discarded/missing (this page) use
+ * `getDraftAny`; every other reader (list pages, anything that truly wants
+ * "gone means gone") keeps using `getDraft`.
+ */
+export async function getDraftAny(id: string): Promise<EstimateDraftRow | null> {
+  if (!isValidEstimateId(id)) {
+    return null;
+  }
+
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("estimate_drafts")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`getDraftAny: query failed: ${error.message}`);
+  }
+
+  return (data as EstimateDraftRow | null) ?? null;
+}
+
+/**
  * Lists in-progress drafts (not discarded, not promoted), newest
  * `updated_at` first — the drafts list's data source. Queries up to
  * `QUERY_ROW_CAP` rows regardless of `limit` (default `DEFAULT_LIST_LIMIT`)
