@@ -11,8 +11,8 @@ describe("healthTone", () => {
   it.each([
     ["on_track", "success"],
     ["healthy", "success"],
-    ["at_risk", "warning"],
     ["watch", "warning"],
+    ["at_risk", "danger"],
     ["over_budget", "danger"],
     ["critical", "danger"],
     ["unknown", "neutral"],

@@ -8,13 +8,22 @@ import type { ReactNode } from "react";
  * (`label` 13px/600, `.hint` 12px muted). Error takes precedence over hint
  * when both are given — the two are never shown at once.
  *
+ * `htmlFor` is effectively REQUIRED, even though it's typed optional: the
+ * `<label>` only associates with its control via `htmlFor`/`id` — `children`
+ * are rendered as siblings of the label, not nested inside it, so without
+ * `htmlFor` a screen reader has no accessible name to attach to the field
+ * at all. A caller that omits it gets a visually identical field with a
+ * broken label association.
+ *
  * This component does NOT clone `children` to inject `aria-describedby`
  * automatically (that would require assuming `children` is a single
  * form-control element, which isn't true for every consumer — e.g. the
  * `unit`-suffixed `Input` wraps itself in an extra `<div>`). It exposes
- * predictable ids (`${htmlFor}-hint` / `${htmlFor}-error`) instead, so a
- * caller that passes `htmlFor` can wire `aria-describedby` on its own
- * control explicitly.
+ * predictable ids (`${htmlFor}-hint` / `${htmlFor}-error`) instead — a
+ * caller that passes `htmlFor` MUST also set `id={htmlFor}` on its own
+ * control and wire `aria-describedby={hint ? \`${htmlFor}-hint\` :
+ * error ? \`${htmlFor}-error\` : undefined}` itself; `Field` cannot do
+ * this wiring on the caller's behalf.
  */
 export interface FieldProps {
   label: ReactNode;

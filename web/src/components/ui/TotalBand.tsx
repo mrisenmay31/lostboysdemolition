@@ -59,6 +59,15 @@ function centsEqual(a: number, b: number): boolean {
   return Math.round(a * 100) === Math.round(b * 100);
 }
 
+/** Same non-finite -> "—" placeholder rule as `format.ts`'s money
+ *  formatters, applied to the sub-line's `hours`/`loads` counts (fix round
+ *  1: these were rendered as raw `{hours}`/`{loads}` interpolations before,
+ *  which would print "NaN hrs" for a non-finite input instead of the
+ *  app's honest-placeholder convention). */
+function formatQuantity(n: number): string {
+  return Number.isFinite(n) ? String(n) : "—";
+}
+
 export function TotalBand({
   total,
   trueMarginPct,
@@ -85,8 +94,8 @@ export function TotalBand({
         <span>
           true margin <b className="font-semibold text-band-good">{pct1(trueMarginPct)}</b>
         </span>
-        <span>{hours} hrs</span>
-        <span>{loads} loads</span>
+        <span>{formatQuantity(hours)} hrs</span>
+        <span>{formatQuantity(loads)} loads</span>
         {hasQuoteOverride ? (
           <span>
             Quoted {currency(quotedPrice as number)} · calculated {currency(total)}

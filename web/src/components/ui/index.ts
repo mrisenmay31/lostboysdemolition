@@ -23,7 +23,7 @@ export {
   type SegmentedControlProps,
   type SegmentedOption,
 } from "./SegmentedControl";
-export { ChipGroup, type ChipGroupProps, type ChipOption } from "./ChipGroup";
+export { ChipGroup, resolveChipClick, type ChipGroupProps, type ChipOption } from "./ChipGroup";
 export { Card, type CardProps } from "./Card";
 export { Pill, PILL_TONE_CLASSES, type PillProps, type PillTone } from "./Pill";
 export { Banner, healthTone, type BannerProps } from "./Banner";
