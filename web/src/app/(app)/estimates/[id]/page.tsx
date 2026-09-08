@@ -1,8 +1,13 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getEstimate } from "@/lib/estimates/repo";
 import { statusLabel } from "@/lib/estimates/lifecycle";
 import { canScheduleThisVersion } from "@/lib/jobs/scheduleVisibility";
+import { Banner, Card, Pill, TotalBand } from "@/components/ui";
+import { currency2, denverDateTime } from "@/lib/format";
+import { estimateStatusTone } from "./_components/listFilters";
+import { CustomerDocument } from "./_components/CustomerDocument";
 import { StatusActions } from "./_components/StatusActions";
 import { QuoteOverridePanel } from "./_components/QuoteOverridePanel";
 import { PushPanel } from "./_components/PushPanel";
@@ -10,11 +15,26 @@ import { CommercialLifecyclePanel } from "./_components/CommercialLifecyclePanel
 import { IdentityLinkPanel } from "./_components/IdentityLinkPanel";
 
 /**
- * Estimate detail page (Task 11b). Server-rendered from `getEstimate()`'s
- * single round trip (header + line items + version chain + audit trail +
- * push state — repo.ts). Interactive pieces (status buttons, the quoted-
- * price editor, the GHL push button) are small client components that
- * each call their own server action directly.
+ * Lost Boys Demolition — web app — estimate redesign, Session 18, 2026-09-08
+ * (plan Task P2; spec §4). Restyle + two content additions to the
+ * pre-redesign estimate detail page — every existing action, link, and
+ * panel keeps working identically:
+ *
+ * 1. The old plain `<dl>` "Estimate breakdown" section is REPLACED by
+ *    `TotalBand` (the same primitive the wizard's Financial/Review steps
+ *    use) — same 8 numbers (total_bid, true_margin_pct, hours, loads,
+ *    labor/dump/other-job-costs/overhead/profit/cc-fee), now rendered
+ *    from the row's own stored outputs, quote-override-aware.
+ * 2. A NEW customer-document preview (`CustomerDocument`) is added right
+ *    below the band — the pre-redesign raw "Scope" admin list (hours/
+ *    dump/materials per line — now mostly 0 under the redesign's
+ *    customer-line model) is kept UNCHANGED beneath it, since the two
+ *    serve different audiences (customer-facing preview vs. internal
+ *    record) and removing the admin list wasn't asked for.
+ *
+ * Version chain and audit history are now `<details>` expanders
+ * (`ExpanderCard` below) rather than always-open sections — pure
+ * presentation, same content.
  *
  * `dynamic = "force-dynamic"`: same reasoning as every other data-reading
  * route under (app) — this page must never be prerendered/frozen, since
@@ -22,7 +42,16 @@ import { IdentityLinkPanel } from "./_components/IdentityLinkPanel";
  */
 export const dynamic = "force-dynamic";
 
-const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+function ExpanderCard({ summary, children }: { summary: string; children: ReactNode }) {
+  return (
+    <details className="grid gap-3 rounded-token border border-line bg-surface p-3.5">
+      <summary className="cursor-pointer text-xs font-bold uppercase tracking-[0.06em] text-muted [&::-webkit-details-marker]:hidden">
+        {summary}
+      </summary>
+      <div className="grid gap-2">{children}</div>
+    </details>
+  );
+}
 
 export default async function EstimateDetailPage({
   params,
@@ -59,6 +88,20 @@ export default async function EstimateDetailPage({
   // latest version" for every estimate in this schema. See
   // [id]/revise/page.tsx's matching comment.
   const canRevise = estimate.status !== "superseded";
+
+  // Final fix wave (Session 20, 2026-09-08, final-review.md Important #1):
+  // once ANY line on this version carries a non-zero customer_price
+  // (every itemized-mode row created under the redesign's customer-line
+  // model — spec §4), the customer document (CustomerDocument below,
+  // and the GHL estimate doc) renders the STORED line prices, not
+  // quoted_price. Letting QuoteOverridePanel set quoted_price here would
+  // desync opportunity value / the GHL doc total / Scope Notes from each
+  // other with no warning. repo.ts's updateQuote carries the matching
+  // server-side guard (defense in depth); this is the UI half. Lineless
+  // (quick-mode) and legacy all-zero rows are unaffected — the override
+  // still means what it always did for them.
+  const hasPricedLines = lineItems.some((li) => li.customer_price !== 0);
+
   const latestInChain = versionChain.reduce(
     (latest, v) => (v.version > latest.version ? v : latest),
     estimate,
@@ -83,62 +126,77 @@ export default async function EstimateDetailPage({
     <div className="mx-auto flex w-full max-w-lg flex-col gap-6 p-4 pb-12">
       <header className="flex flex-col gap-1">
         <div className="flex items-center justify-between gap-2">
-          <h1 className="text-xl font-semibold">
+          <h1 className="text-xl font-semibold text-ink">
             #{estimate.estimate_number} v{estimate.version}
           </h1>
-          <span className="shrink-0 rounded-full bg-zinc-100 px-3 py-1 text-xs font-medium dark:bg-zinc-800">
-            {statusLabel(estimate.status)}
-          </span>
+          <Pill tone={estimateStatusTone(estimate.status)}>{statusLabel(estimate.status)}</Pill>
         </div>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="m-0 text-sm text-muted">
           {estimate.job_name ?? "Untitled job"} — {estimate.client_name ?? "—"}
         </p>
         {estimate.is_path_b ? (
-          <span className="w-fit rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
-            Record-only (Path B)
+          <span className="w-fit">
+            <Pill tone="warning">Record-only (Path B)</Pill>
           </span>
         ) : null}
       </header>
 
+      <TotalBand
+        total={estimate.total_bid}
+        trueMarginPct={estimate.true_margin_pct}
+        hours={estimate.total_job_hours ?? 0}
+        loads={estimate.dump_count}
+        breakdown={{
+          labor: estimate.labor_cost,
+          dumpFees: estimate.dump_fees,
+          otherJobCosts: estimate.job_specific_costs,
+          overhead: estimate.overhead,
+          profit: estimate.profit,
+          ccFee: estimate.cc_fee,
+          total: estimate.total_bid,
+        }}
+        quotedPrice={estimate.quoted_price}
+      />
+
+      <CustomerDocument
+        estimateNumber={estimate.estimate_number}
+        version={estimate.version}
+        jobName={estimate.job_name}
+        jobAddress={estimate.job_address}
+        clientName={estimate.client_name}
+        clientBusinessName={estimate.client_business_name}
+        jobDetails={estimate.job_details}
+        requestedStartDate={estimate.requested_start_date}
+        quotedPrice={estimate.quoted_price}
+        totalBid={estimate.total_bid}
+        lineItems={lineItems}
+      />
+
       {canRevise ? (
         <Link
           href={`/estimates/${estimate.id}/revise`}
-          className="flex h-11 items-center justify-center rounded-lg bg-zinc-900 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
+          className="flex h-[50px] items-center justify-center rounded-[12px] border border-accent bg-accent text-sm font-bold text-white no-underline"
         >
           Revise this estimate
         </Link>
       ) : (
-        <p className="rounded-lg border border-zinc-300 p-3 text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
-          This version has been superseded.{" "}
-          <Link href={`/estimates/${latestInChain.id}`} className="font-medium underline">
+        <Banner tone="warning" title="This version has been superseded.">
+          <Link href={`/estimates/${latestInChain.id}`} className="font-semibold underline">
             View v{latestInChain.version} instead.
           </Link>
-        </p>
+        </Banner>
       )}
 
-      {/* Outputs panel */}
-      <section className="rounded-lg border border-zinc-300 p-3 dark:border-zinc-700">
-        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-          Estimate breakdown
-        </h2>
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-          <OutputRow label="Labor cost" value={currency.format(estimate.labor_cost)} />
-          <OutputRow label="Dump fees" value={currency.format(estimate.dump_fees)} />
-          <OutputRow label="Total direct" value={currency.format(estimate.total_direct)} />
-          <OutputRow label="Overhead" value={currency.format(estimate.overhead)} />
-          <OutputRow label="Profit (markup)" value={currency.format(estimate.profit)} />
-          <OutputRow label="CC fee" value={currency.format(estimate.cc_fee)} />
-          <OutputRow label="Total bid" value={currency.format(estimate.total_bid)} />
-          <OutputRow label="True margin" value={`${estimate.true_margin_pct.toFixed(1)}%`} />
-        </dl>
-      </section>
-
-      <QuoteOverridePanel
-        estimateId={estimate.id}
-        totalBid={estimate.total_bid}
-        quotedPrice={estimate.quoted_price}
-        quoteOverrideReason={estimate.quote_override_reason}
-      />
+      {hasPricedLines ? (
+        <Banner tone="warning" title="Line prices are fixed on this version — use Revise to change the price." />
+      ) : (
+        <QuoteOverridePanel
+          estimateId={estimate.id}
+          totalBid={estimate.total_bid}
+          quotedPrice={estimate.quoted_price}
+          quoteOverrideReason={estimate.quote_override_reason}
+        />
+      )}
 
       {canRevise ? (
         <>
@@ -171,7 +229,7 @@ export default async function EstimateDetailPage({
       {showScheduleLink ? (
         <Link
           href={`/estimates/${estimate.id}/schedule`}
-          className="flex h-11 items-center justify-center rounded-lg bg-emerald-600 text-sm font-semibold text-white dark:bg-emerald-500"
+          className="flex h-[50px] items-center justify-center rounded-[12px] border border-success bg-success text-sm font-bold text-white no-underline"
         >
           Schedule job
         </Link>
@@ -191,102 +249,78 @@ export default async function EstimateDetailPage({
         <StatusActions estimateId={estimate.id} currentStatus={estimate.status} />
       ) : (
         <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-            Status
-          </h2>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">
-            This version was superseded — status can no longer be changed here.{" "}
-            <Link href={`/estimates/${latestInChain.id}`} className="font-medium underline">
+          <h2 className="m-0 text-xs font-bold uppercase tracking-[0.06em] text-muted">Status</h2>
+          <Banner tone="warning" title="This version was superseded — status can no longer be changed here.">
+            <Link href={`/estimates/${latestInChain.id}`} className="font-semibold underline">
               View v{latestInChain.version} instead.
             </Link>
-          </p>
+          </Banner>
         </section>
       )}
 
-      {/* Line items */}
-      <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-          Scope
-        </h2>
+      {/* Scope — internal admin list (unchanged content: still shows the
+          raw labor_hours/dump_count/materials_cost columns, which are 0
+          on every line created under the redesign's customer-line model
+          — see this file's header comment for why it's kept alongside
+          the new CustomerDocument preview above, not replaced by it). */}
+      <Card title="Scope">
         {lineItems.length === 0 ? (
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">
-            No scope line items — quick-mode estimate.
-          </p>
+          <p className="m-0 text-sm text-muted">No scope line items — quick-mode estimate.</p>
         ) : (
-          <ul className="flex flex-col gap-2">
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {lineItems.map((li) => (
-              <li
-                key={li.id}
-                className="flex flex-col gap-1 rounded-lg border border-zinc-300 p-3 text-sm dark:border-zinc-700"
-              >
-                <p className="font-medium">{li.name}</p>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              <li key={li.id} className="rounded-[11px] border border-line p-3 text-sm">
+                <p className="m-0 font-medium text-ink">{li.name}</p>
+                <p className="m-0 text-xs text-muted">
                   {li.labor_hours} hrs · {li.dump_count} dump{li.dump_count === 1 ? "" : "s"} ·{" "}
-                  {currency.format(li.materials_cost)} materials
+                  <span className="tabular">{currency2(li.materials_cost)}</span> materials
                 </p>
-                {li.description ? (
-                  <p className="text-xs text-zinc-600 dark:text-zinc-400">{li.description}</p>
-                ) : null}
+                {li.description ? <p className="m-0 text-xs text-muted">{li.description}</p> : null}
               </li>
             ))}
           </ul>
         )}
-      </section>
+      </Card>
 
-      {/* Version chain */}
-      <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-          Version history
-        </h2>
-        <ul className="flex flex-col gap-1">
-          {versionChain.map((v) => (
-            <li key={v.id}>
-              <Link
-                href={`/estimates/${v.id}`}
-                className={`flex items-center justify-between rounded-lg border p-2 text-sm ${
-                  v.id === estimate.id
-                    ? "border-zinc-900 dark:border-zinc-100"
-                    : "border-zinc-300 dark:border-zinc-700"
-                }`}
-              >
-                <span>
-                  v{v.version} {v.id === estimate.id ? "(viewing)" : ""}
-                </span>
-                <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                  {statusLabel(v.status)}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <ExpanderCard summary="Version history">
+        {versionChain.map((v) => (
+          <Link
+            key={v.id}
+            href={`/estimates/${v.id}`}
+            className={[
+              "flex items-center justify-between rounded-[11px] border p-2 text-sm no-underline",
+              v.id === estimate.id ? "border-ink text-ink" : "border-line text-ink-soft",
+            ].join(" ")}
+          >
+            <span>
+              v{v.version} {v.id === estimate.id ? "(viewing)" : ""}
+            </span>
+            <Pill tone={estimateStatusTone(v.status)}>{statusLabel(v.status)}</Pill>
+          </Link>
+        ))}
+      </ExpanderCard>
 
-      {/* Audit history */}
-      <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-          Audit history
-        </h2>
+      <ExpanderCard summary="Audit history">
         {auditTrail.length === 0 ? (
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">No changes recorded yet.</p>
+          <p className="m-0 text-sm text-muted">No changes recorded yet.</p>
         ) : (
-          <ul className="flex flex-col gap-2 text-sm">
+          <ul className="m-0 flex list-none flex-col gap-2 p-0 text-sm">
             {auditTrail.map((row) => (
-              <li key={row.id} className="rounded-lg border border-zinc-300 p-2 dark:border-zinc-700">
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  {new Date(row.changed_at).toLocaleString()} — {row.actor_name ?? "system"}
+              <li key={row.id} className="rounded-[11px] border border-line p-2">
+                <p className="m-0 text-xs text-muted">
+                  {/* ratified: Denver-rendered on the server (controller ruling, Session 18) */}
+                  {denverDateTime(row.changed_at)} — {row.actor_name ?? "system"}
                 </p>
-                <ul className="mt-1 flex flex-col gap-0.5 text-xs">
+                <ul className="m-0 mt-1 flex list-none flex-col gap-0.5 p-0 text-xs text-ink">
                   {row.old_status !== row.new_status ? (
                     <li>
                       Status: {row.old_status ?? "—"} → {row.new_status ?? "—"}
                     </li>
                   ) : null}
                   {row.old_quoted_price !== row.new_quoted_price ? (
-                    <li>
-                      Quoted price:{" "}
-                      {row.old_quoted_price !== null ? currency.format(row.old_quoted_price) : "—"}{" "}
-                      →{" "}
-                      {row.new_quoted_price !== null ? currency.format(row.new_quoted_price) : "—"}
+                    <li className="tabular">
+                      Quoted price: {row.old_quoted_price !== null ? currency2(row.old_quoted_price) : "—"} →{" "}
+                      {row.new_quoted_price !== null ? currency2(row.new_quoted_price) : "—"}
                     </li>
                   ) : null}
                   {row.old_job_number !== row.new_job_number ? (
@@ -299,7 +333,7 @@ export default async function EstimateDetailPage({
             ))}
           </ul>
         )}
-      </section>
+      </ExpanderCard>
 
       {canRevise ? (
         <PushPanel
@@ -310,28 +344,18 @@ export default async function EstimateDetailPage({
           pushState={pushState}
         />
       ) : (
-        <section className="flex flex-col gap-2 rounded-lg border border-zinc-300 p-3 dark:border-zinc-700">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-            GHL push
-          </h2>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">
-            This version was superseded — pushing from here would overwrite the live GHL
-            opportunity with stale pricing.{" "}
-            <Link href={`/estimates/${latestInChain.id}`} className="font-medium underline">
+        <section className="flex flex-col gap-2">
+          <h2 className="m-0 text-xs font-bold uppercase tracking-[0.06em] text-muted">GHL push</h2>
+          <Banner
+            tone="warning"
+            title="This version was superseded — pushing from here would overwrite the live GHL opportunity with stale pricing."
+          >
+            <Link href={`/estimates/${latestInChain.id}`} className="font-semibold underline">
               View v{latestInChain.version} instead.
             </Link>
-          </p>
+          </Banner>
         </section>
       )}
-    </div>
-  );
-}
-
-function OutputRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex flex-col">
-      <dt className="text-xs text-zinc-500 dark:text-zinc-400">{label}</dt>
-      <dd className="font-medium">{value}</dd>
     </div>
   );
 }

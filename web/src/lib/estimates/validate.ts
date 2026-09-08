@@ -5,10 +5,9 @@
 // "server-only". Exercised directly by vitest with zero mocking.
 //
 // Two independent checks live here:
-//   1. validateEstimateDraft — structural zod schema + itemized-mode
-//      reconciliation (line items must sum to the header totals). This
-//      runs BEFORE computeEstimate() in repo.ts's pipeline, so it never
-//      sees total_bid.
+//   1. validateEstimateDraft — structural zod schema + the currency-in-
+//      scope-text rule. This runs BEFORE computeEstimate() in repo.ts's
+//      pipeline, so it never sees total_bid.
 //   2. validateQuoteOverride — the override-reason rule
 //      ("quoted_price differs from total_bid -> reason required"). This
 //      needs total_bid, which only exists AFTER computeEstimate() runs
@@ -18,14 +17,24 @@
 //      This mirrors the DB CHECK `quote_override_reason_required` and the
 //      update_estimate_quote RPC's procedural raise — UI/app enforces it
 //      first for a friendly error, the RPC is the backstop.
+//
+// estimate redesign, Session 18, 2026-09-08 (spec §3 Step 4 / §4): line
+// items are now customer-priced ("Line items become customer lines") —
+// the old itemized-mode reconciliation (header hours/dumps/materials must
+// sum to the line items') is GONE, since line items no longer carry
+// hours/dumps/materials at all. In its place: a line's `name`/
+// `description` may never contain a currency amount, because that text is
+// copied verbatim into the crew-visible `jobs.scope_summary` at
+// scheduling (spec §4 "No pricing in scope text").
 // ============================================================
 
 import { z } from "zod";
 import type { EstimateDraft, QuoteOverrideCheck, ValidationResult } from "./types";
 
-// Reconciliation tolerance — matches the brief's "to 0.01" spec, which
-// absorbs float/rounding noise from client-side sums without letting a
-// real mismatch (e.g. a forgotten line item) slip through.
+// Reconciliation tolerance for the breakdown-sum check below — matches
+// the pre-redesign reconciliation's "to 0.01" tolerance, absorbing
+// float/rounding noise from client-side sums without letting a real
+// mismatch (e.g. a forgotten category) slip through.
 const RECONCILE_EPSILON = 0.01;
 
 function nonNegativeNumber(label: string) {
@@ -37,14 +46,52 @@ function nonNegativeNumber(label: string) {
   return z.number({ error: () => `${label} must be a number` }).nonnegative(`${label} must be >= 0`);
 }
 
-export const lineItemDraftSchema = z.object({
-  scopeLibraryId: z.string().nullish(),
-  name: z.string().min(1, "line item name is required"),
-  description: z.string().optional().default(""),
-  laborHours: nonNegativeNumber("laborHours"),
-  dumpCount: nonNegativeNumber("dumpCount"),
-  materialsCost: nonNegativeNumber("materialsCost"),
-  sortOrder: z.number().int().nonnegative("sortOrder must be >= 0").optional().default(0),
+// estimate redesign, Session 18, 2026-09-08, spec §4 "No pricing in scope
+// text": matches a `$` immediately (optionally one space) before a digit,
+// or a bare number followed by "usd"/"dollars" — e.g. "$500", "$ 500",
+// "500 usd", "12.50 dollars". Case-insensitive.
+//
+// Exported as of the final fix wave (Session 20, 2026-09-08,
+// final-review.md Minor #4): ScopePicker now runs this SAME pattern
+// client-side, at Step 1's custom-line input, so the estimator hears the
+// rule immediately rather than only at Step 4 Save — see
+// ScopePicker.tsx's `scopeLineHasCurrency` for the pure helper that
+// wraps it. The RPC itself has no currency check (service-role-only; the
+// app boundary — this schema — is its sole caller), so this remains the
+// one place the rule is enforced; ScopePicker's early check is a UX
+// improvement, not a second enforcement point.
+export const CURRENCY_IN_TEXT_PATTERN = /\$\s?\d|\b\d+(\.\d{2})?\s?(usd|dollars)\b/i;
+const CURRENCY_IN_TEXT_MESSAGE = "must not contain a currency amount (scope text is crew-visible)";
+
+function rejectCurrencyInText(value: string | undefined, ctx: z.RefinementCtx, path: (string | number)[]) {
+  if (value && CURRENCY_IN_TEXT_PATTERN.test(value)) {
+    ctx.addIssue({ code: "custom", message: CURRENCY_IN_TEXT_MESSAGE, path });
+  }
+}
+
+export const lineItemDraftSchema = z
+  .object({
+    scopeLibraryId: z.string().nullish(),
+    name: z.string().min(1, "line item name is required"),
+    description: z.string().optional().default(""),
+    customerPrice: nonNegativeNumber("customerPrice"),
+    isCustom: z.boolean(),
+    sortOrder: z.number().int().nonnegative("sortOrder must be >= 0").optional().default(0),
+  })
+  .superRefine((line, ctx) => {
+    rejectCurrencyInText(line.name, ctx, ["name"]);
+    rejectCurrencyInText(line.description, ctx, ["description"]);
+  });
+
+// estimate redesign, Session 18, 2026-09-08, spec §4 "Economics" — the
+// optional "+ Break it down" disclosure. When present, its four
+// categories must sum to jobSpecificCosts (the superRefine below); when
+// absent, jobSpecificCosts is the estimator's direct lump entry.
+const otherJobCostsBreakdownSchema = z.object({
+  materials: nonNegativeNumber("otherJobCostsBreakdown.materials"),
+  rentals: nonNegativeNumber("otherJobCostsBreakdown.rentals"),
+  subcontractors: nonNegativeNumber("otherJobCostsBreakdown.subcontractors"),
+  otherDirect: nonNegativeNumber("otherJobCostsBreakdown.otherDirect"),
 });
 
 const baseEstimateDraftSchema = z.object({
@@ -57,8 +104,30 @@ const baseEstimateDraftSchema = z.object({
   jobAddress: z.string().nullish(),
   city: z.string().nullish(),
   jobType: z.enum(["Residential", "Commercial"]).nullish(),
-  estimateDate: z.string().nullish(),
+  // Final fix wave (Session 20, 2026-09-08, final-review.md Minor #8):
+  // regexed the same way requestedStartDate is (below) — an unregexed
+  // estimateDate reaching Postgres's `date` column surfaced the DB's raw
+  // "invalid input syntax for type date" instead of a friendly message.
+  // Browsers' `<input type=date>` (the wizard's own source for this
+  // field) never produces a non-ISO string, but this schema is the app
+  // boundary regardless of caller — empty string is allowed alongside
+  // null/undefined (`.nullish()`), matching `wizardStateToEstimateDraft`
+  // passing `state.estimateDate` through verbatim as a plain string.
+  estimateDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$|^$/, "estimateDate must be YYYY-MM-DD")
+    .nullish(),
   jobDetails: z.string().nullish(),
+  // estimate redesign, Session 18, 2026-09-08, spec §4 "Two new immutable
+  // estimate columns".
+  clientBusinessName: z.string().nullable(),
+  // Fix round 1 (review-caught): requestedStartDate is a date, not free
+  // text — this field is new to the redesign and has no other guard
+  // against a malformed string reaching the DB `date` column.
+  requestedStartDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "requestedStartDate must be YYYY-MM-DD")
+    .nullable(),
   laborMethod: z.enum(["total_hours", "days_employees"]),
   totalJobHours: nonNegativeNumber("totalJobHours").nullish(),
   daysAtJob: nonNegativeNumber("daysAtJob").nullish(),
@@ -66,15 +135,7 @@ const baseEstimateDraftSchema = z.object({
   dumpCount: nonNegativeNumber("dumpCount"),
   jobSpecificCosts: nonNegativeNumber("jobSpecificCosts"),
   markupPct: nonNegativeNumber("markupPct"),
-  // Economic-plan category costs (Phase 1, v2 Task 2 lane 2d — review
-  // handoff #1: "the six new cost draft fields get nonNegativeNumber Zod
-  // validation"). Same shape/rule as jobSpecificCosts above.
-  materialsCost: nonNegativeNumber("materialsCost"),
-  rentalsCost: nonNegativeNumber("rentalsCost"),
-  expectedDumpCost: nonNegativeNumber("expectedDumpCost"),
-  subcontractorsCost: nonNegativeNumber("subcontractorsCost"),
-  otherDirectCost: nonNegativeNumber("otherDirectCost"),
-  expectedProcessingCost: nonNegativeNumber("expectedProcessingCost"),
+  otherJobCostsBreakdown: otherJobCostsBreakdownSchema.nullish(),
   quotedPrice: nonNegativeNumber("quotedPrice").nullish(),
   quoteOverrideReason: z.string().nullish(),
   status: z
@@ -89,22 +150,16 @@ const baseEstimateDraftSchema = z.object({
  * express live in `.superRefine`:
  *   - labor method fields required — mirrors the DB's `labor_method_fields`
  *     CHECK constraint, so a bad draft never reaches Postgres to fail there.
- *   - itemized-mode reconciliation — only enforced when lineItems.length>0
- *     (quick mode, with no line items, has nothing to reconcile against):
- *       totalJobHours == Σ line.laborHours (within RECONCILE_EPSILON)
- *       dumpCount     == Σ line.dumpCount  (within RECONCILE_EPSILON)
- *       jobSpecificCosts >= Σ line.materialsCost
+ *   - otherJobCostsBreakdown, when present, must sum to jobSpecificCosts
+ *     (within RECONCILE_EPSILON) — spec §4 "Economics": the breakdown is a
+ *     UI convenience over the single lump the pricing engine actually
+ *     consumes as jobSpecificCosts, so the two can never silently diverge.
  *
- *   Note on jobSpecificCosts vs. the four new category costs: the builder
- *   computes `jobSpecificCosts = roundToCent(materialsCost + rentalsCost +
- *   subcontractorsCost + otherDirectCost)` itself (EstimateBuilder.tsx) —
- *   jobSpecificCosts is not re-derived/cross-checked against them here,
- *   the same way no other computeEstimate() input is cross-checked against
- *   a UI-side derivation elsewhere in this schema (e.g. totalDirect is
- *   never re-verified against its components). expectedDumpCost /
- *   expectedProcessingCost are deliberately NEVER part of that sum — they
- *   are real-cost estimates that sit alongside, not inside, the priced
- *   quote input.
+ * estimate redesign, Session 18, 2026-09-08: the pre-redesign itemized-mode
+ * reconciliation (header hours/dumps/materials must sum to the line
+ * items') is REMOVED — line items no longer carry hours/dumps/materials at
+ * all (they're customer-priced lines now; see LineItemDraft/
+ * lineItemDraftSchema).
  */
 export const estimateDraftSchema = baseEstimateDraftSchema.superRefine((draft, ctx) => {
   if (draft.laborMethod === "total_hours") {
@@ -132,36 +187,14 @@ export const estimateDraftSchema = baseEstimateDraftSchema.superRefine((draft, c
     }
   }
 
-  if (draft.lineItems.length > 0) {
-    const sumLaborHours = draft.lineItems.reduce((sum, item) => sum + item.laborHours, 0);
-    const sumDumpCount = draft.lineItems.reduce((sum, item) => sum + item.dumpCount, 0);
-    const sumMaterialsCost = draft.lineItems.reduce((sum, item) => sum + item.materialsCost, 0);
-
-    if (
-      draft.totalJobHours === null ||
-      draft.totalJobHours === undefined ||
-      Math.abs(draft.totalJobHours - sumLaborHours) > RECONCILE_EPSILON
-    ) {
+  if (draft.otherJobCostsBreakdown) {
+    const { materials, rentals, subcontractors, otherDirect } = draft.otherJobCostsBreakdown;
+    const breakdownTotal = materials + rentals + subcontractors + otherDirect;
+    if (Math.abs(breakdownTotal - draft.jobSpecificCosts) > RECONCILE_EPSILON) {
       ctx.addIssue({
         code: "custom",
-        message: `totalJobHours (${draft.totalJobHours ?? "null"}) must equal the sum of line item laborHours (${sumLaborHours})`,
-        path: ["totalJobHours"],
-      });
-    }
-
-    if (Math.abs(draft.dumpCount - sumDumpCount) > RECONCILE_EPSILON) {
-      ctx.addIssue({
-        code: "custom",
-        message: `dumpCount (${draft.dumpCount}) must equal the sum of line item dumpCount (${sumDumpCount})`,
-        path: ["dumpCount"],
-      });
-    }
-
-    if (draft.jobSpecificCosts + RECONCILE_EPSILON < sumMaterialsCost) {
-      ctx.addIssue({
-        code: "custom",
-        message: `jobSpecificCosts (${draft.jobSpecificCosts}) must be >= the sum of line item materialsCost (${sumMaterialsCost})`,
-        path: ["jobSpecificCosts"],
+        message: `otherJobCostsBreakdown (${breakdownTotal}) must equal jobSpecificCosts (${draft.jobSpecificCosts})`,
+        path: ["otherJobCostsBreakdown"],
       });
     }
   }

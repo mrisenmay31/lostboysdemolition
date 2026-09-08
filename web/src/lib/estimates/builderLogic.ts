@@ -1,59 +1,20 @@
 // ============================================================
 // Lost Boys Demolition — web app — estimate builder pure logic
 //
-// PURE — no React, no Supabase, no "server-only". Extracted so the two
-// rules governing the builder's quick-vs-itemized behavior (Task 11 brief
-// / plan "Design decisions": "Header inputs stay the pricing source of
-// truth... Itemized mode (>=1 line) = header hours/dumps become read-only
-// sums of line items; server validates reconciliation (Σ to 0.01)."
-// `days_employees` mode hides line items entirely.") are unit-testable
-// without rendering the client component (no jsdom/RTL in this project —
-// vitest runs in the `node` environment).
+// PURE — no React, no Supabase, no "server-only". Unit-testable without
+// rendering any client component (no jsdom/RTL in this project — vitest
+// runs in the `node` environment).
+//
+// estimate redesign, Session 18, 2026-09-08 (spec §3/§4): `deriveMode` and
+// `sumLineItems` are REMOVED — they existed to support the old
+// quick-vs-itemized reconciliation (header hours/dumps auto-populated from
+// line item sums), which no longer exists now that line items are
+// customer-priced and carry no hours/dumps/materials of their own. Their
+// only caller was the pre-redesign `EstimateBuilder.tsx`, which lane W
+// replaces.
 // ============================================================
 
-import type { LaborMethod } from "@/lib/pricing";
 import type { EstimateFinancialDetailsRow, LineItemDraft } from "./types";
-
-export type BuilderMode = "quick" | "itemized";
-
-/**
- * Quick mode = the header fields (totalJobHours/dumpCount) are typed
- * directly by the estimator, exactly like today's Fillout flow. Itemized
- * mode = at least one scope line item exists, so those header fields
- * become read-only sums of the line items instead (see sumLineItems).
- *
- * `days_employees` labor method has no totalJobHours field for line items
- * to reconcile against (validateEstimateDraft only requires totalJobHours
- * in total_hours mode), so it ALWAYS reports "quick" — the builder UI
- * hides the scope-line-items section entirely for this method, but this
- * function stays defensive even if it's ever called with a non-empty
- * array in that mode.
- */
-export function deriveMode(laborMethod: LaborMethod, lineItemCount: number): BuilderMode {
-  if (laborMethod === "days_employees") return "quick";
-  return lineItemCount > 0 ? "itemized" : "quick";
-}
-
-export interface LineItemSums {
-  laborHours: number;
-  dumpCount: number;
-  materialsCost: number;
-}
-
-/** Sums the three reconciled fields across a set of scope line items —
- *  the values itemized mode uses to auto-populate totalJobHours/dumpCount
- *  (and to floor jobSpecificCosts against materialsCost). Does not mutate
- *  its input. */
-export function sumLineItems(lineItems: readonly LineItemDraft[]): LineItemSums {
-  return lineItems.reduce<LineItemSums>(
-    (totals, item) => ({
-      laborHours: totals.laborHours + item.laborHours,
-      dumpCount: totals.dumpCount + item.dumpCount,
-      materialsCost: totals.materialsCost + item.materialsCost,
-    }),
-    { laborHours: 0, dumpCount: 0, materialsCost: 0 },
-  );
-}
 
 /**
  * Strips everything parseNonNegativeDecimal/isInvalidDecimalInput treat as
@@ -152,11 +113,23 @@ export interface ScopeLibraryItem {
   jobTypeApplicability: string[];
 }
 
+// estimate redesign, Session 18, 2026-09-08: field names renamed from
+// materialsCostRaw/rentalsCostRaw/subcontractorsCostRaw/otherDirectCostRaw
+// to materialsRaw/rentalsRaw/subcontractorsRaw/otherDirectRaw (dropping
+// "Cost") to match WizardState.breakdown's field names exactly —
+// WizardState's breakdown keys mirror otherJobCostsBreakdown's
+// (materials/rentals/subcontractors/otherDirect), not the old per-field
+// draft names. wizard.ts's wizardStateFromEstimateDetail calls this
+// function (and uses its return value verbatim) only when the parent's
+// financialDetails carries a REAL breakdown (materials/rentals/
+// subcontractors sum > 0) — see that function's fix-round-1 doc comment;
+// when there's no real breakdown, wizardStateFromEstimateDetail seeds
+// `state.breakdown` with plain "0"s instead of calling this function.
 export interface ReviseCostDefaults {
-  materialsCostRaw: string;
-  rentalsCostRaw: string;
-  subcontractorsCostRaw: string;
-  otherDirectCostRaw: string;
+  materialsRaw: string;
+  rentalsRaw: string;
+  subcontractorsRaw: string;
+  otherDirectRaw: string;
 }
 
 /**
@@ -170,16 +143,16 @@ export interface ReviseCostDefaults {
  *
  * Zeroing all four fields in that case (the previous behavior) silently
  * DROPPED that aggregate the moment the revise builder recomputes
- * `jobSpecificCosts = materialsCost + rentalsCost + subcontractorsCost +
- * otherDirectCost` (`EstimateBuilder.tsx`) — the revised estimate would
- * reprice as though the legacy job had zero material/rental/subcontractor/
- * other cost, silently discounting it. Folding the whole legacy amount
- * into `otherDirectCost` instead is the one placement that preserves the
- * parent's aggregate EXACTLY (`0 + 0 + 0 + jobSpecificCosts ==
- * jobSpecificCosts`) while still giving the estimator a real, editable
- * starting number — "other" reads honestly as "uncategorized legacy
- * cost", not a guess at which of the three real categories it belonged
- * to.
+ * `jobSpecificCosts = materials + rentals + subcontractors + otherDirect`
+ * (now `wizard.ts`'s `wizardStateToEstimateDraft`, formerly
+ * `EstimateBuilder.tsx`) — the revised estimate would reprice as though
+ * the legacy job had zero material/rental/subcontractor/other cost,
+ * silently discounting it. Folding the whole legacy amount into
+ * `otherDirect` instead is the one placement that preserves the parent's
+ * aggregate EXACTLY (`0 + 0 + 0 + jobSpecificCosts == jobSpecificCosts`)
+ * while still giving the estimator a real, editable starting number —
+ * "other" reads honestly as "uncategorized legacy cost", not a guess at
+ * which of the three real categories it belonged to.
  */
 export function resolveReviseCostDefaults(
   jobSpecificCosts: number,
@@ -190,16 +163,16 @@ export function resolveReviseCostDefaults(
 ): ReviseCostDefaults {
   if (!financialDetails) {
     return {
-      materialsCostRaw: "0",
-      rentalsCostRaw: "0",
-      subcontractorsCostRaw: "0",
-      otherDirectCostRaw: String(jobSpecificCosts),
+      materialsRaw: "0",
+      rentalsRaw: "0",
+      subcontractorsRaw: "0",
+      otherDirectRaw: String(jobSpecificCosts),
     };
   }
   return {
-    materialsCostRaw: String(financialDetails.materials_cost),
-    rentalsCostRaw: String(financialDetails.rentals_cost),
-    subcontractorsCostRaw: String(financialDetails.subcontractors_cost),
-    otherDirectCostRaw: String(financialDetails.other_direct_cost),
+    materialsRaw: String(financialDetails.materials_cost),
+    rentalsRaw: String(financialDetails.rentals_cost),
+    subcontractorsRaw: String(financialDetails.subcontractors_cost),
+    otherDirectRaw: String(financialDetails.other_direct_cost),
   };
 }

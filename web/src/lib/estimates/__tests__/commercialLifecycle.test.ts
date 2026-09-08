@@ -140,6 +140,11 @@ function makeEstimateDetail(overrides: Partial<EstimateDetail> = {}): EstimateDe
       job_type: "Residential",
       estimate_date: "2026-08-19",
       job_details: null,
+      // estimate redesign, Session 18, 2026-09-08, spec §4 "Two new
+      // immutable estimate columns" — additive fixture fields, not this
+      // file's concern otherwise.
+      client_business_name: null,
+      requested_start_date: null,
       labor_method: "total_hours",
       total_job_hours: 34,
       days_at_job: null,
@@ -217,6 +222,8 @@ describe("buildPresentationSnapshot / canonicalJson — snapshot hash recipe", (
           labor_hours: 10,
           dump_count: 0,
           materials_cost: 0,
+          customer_price: 0,
+          is_custom: false,
           sort_order: 1,
           created_at: "2026-08-19T00:00:00Z",
         },
@@ -229,6 +236,8 @@ describe("buildPresentationSnapshot / canonicalJson — snapshot hash recipe", (
           labor_hours: 24,
           dump_count: 1,
           materials_cost: 0,
+          customer_price: 0,
+          is_custom: false,
           sort_order: 0,
           created_at: "2026-08-19T00:00:00Z",
         },

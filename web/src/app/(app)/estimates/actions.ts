@@ -10,6 +10,8 @@ import {
   updateQuote,
   updateStatus,
 } from "@/lib/estimates/repo";
+import { discardDraft, markDraftPromoted, upsertDraft } from "@/lib/estimates/drafts";
+import { parseWizardState } from "@/lib/estimates/wizard";
 import {
   EstimateIdentityConflictError,
   OpportunityPipelineMismatchError,
@@ -60,7 +62,7 @@ import type { GhlContact } from "@/lib/ghl/types";
  */
 
 export type ActionResult =
-  | { ok: true; estimate: EstimateRow; linkWarning?: string }
+  | { ok: true; estimate: EstimateRow; linkWarning?: string; draftWarning?: string }
   | { ok: false; error: string; fieldErrors?: string[] };
 
 function toActionResult(err: unknown): ActionResult {
@@ -91,6 +93,36 @@ export interface GhlFirstIdentity {
 }
 
 /**
+ * estimate redesign, Session 18, 2026-09-08, spec §3 "Drafts" (Task L3):
+ * best-effort, non-fatal call to markDraftPromoted after a successful
+ * create/new-version — mirrors createEstimateAction's existing
+ * `linkWarning` pattern exactly. `draftId` is optional (older callers, or
+ * a create that never went through a draft, pass nothing) and is treated
+ * as "nothing to mark" rather than an error when malformed — this is
+ * opportunistic bookkeeping following a write the actor already
+ * performed, not user input to validate and reject. A failure here NEVER
+ * fails the create: the estimate itself is already committed by the time
+ * this runs, exactly like the ghlIdentity link leg below it.
+ */
+async function markDraftPromotedBestEffort(
+  draftId: string | undefined,
+  estimateId: string,
+): Promise<string | undefined> {
+  if (!draftId || !isValidEstimateId(draftId)) return undefined;
+  try {
+    await markDraftPromoted(draftId, estimateId);
+    return undefined;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(
+      `markDraftPromotedBestEffort: failed to mark draft ${draftId} promoted for estimate ${estimateId}:`,
+      err,
+    );
+    return `Estimate saved, but the draft could not be marked as promoted: ${message}`;
+  }
+}
+
+/**
  * Creates a version-1 estimate from a draft object. When `ghlIdentity` is
  * supplied (the GHL-first entry point — `/estimates/new?ghlOpportunityId=`
  * — see new/page.tsx), also links the new estimate family to that GHL
@@ -107,6 +139,7 @@ export async function createEstimateAction(
   draft: unknown,
   estimatorName: string,
   ghlIdentity?: GhlFirstIdentity,
+  draftId?: string,
 ): Promise<ActionResult> {
   const actor = resolveActor(estimatorName);
   if (!actor) return { ok: false, error: "Pick who's estimating first." };
@@ -134,7 +167,14 @@ export async function createEstimateAction(
       }
     }
 
-    return linkWarning ? { ok: true, estimate, linkWarning } : { ok: true, estimate };
+    const draftWarning = await markDraftPromotedBestEffort(draftId, estimate.id);
+
+    return {
+      ok: true,
+      estimate,
+      ...(linkWarning ? { linkWarning } : {}),
+      ...(draftWarning ? { draftWarning } : {}),
+    };
   } catch (err) {
     return toActionResult(err);
   }
@@ -145,6 +185,7 @@ export async function newVersionAction(
   parentId: string,
   draft: unknown,
   estimatorName: string,
+  draftId?: string,
 ): Promise<ActionResult> {
   const actor = resolveActor(estimatorName);
   if (!actor) return { ok: false, error: "Pick who's estimating first." };
@@ -152,7 +193,10 @@ export async function newVersionAction(
     const estimate = await createNewVersion(parentId, draft, actor);
     revalidatePath("/estimates");
     revalidatePath(`/estimates/${parentId}`);
-    return { ok: true, estimate };
+
+    const draftWarning = await markDraftPromotedBestEffort(draftId, estimate.id);
+
+    return draftWarning ? { ok: true, estimate, draftWarning } : { ok: true, estimate };
   } catch (err) {
     return toActionResult(err);
   }
@@ -395,6 +439,89 @@ export async function linkEstimateIdentityAction(
     if (err instanceof OpportunityPipelineMismatchError) {
       return { ok: false, error: err.message };
     }
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+// ============================================================
+// Draft actions (estimate redesign, Session 18, 2026-09-08, spec §3
+// "Drafts" — Task L3). Same allowlist-gate pattern as every mutating
+// action above; the picker name is attribution only (drafts are
+// team-shared — see @/lib/estimates/drafts's module doc comment), not an
+// ownership check.
+// ============================================================
+
+export type SaveDraftResult =
+  | { ok: true; draft: { id: string; updated_at: string; current_step: number } }
+  | { ok: false; error: string };
+
+/**
+ * "Save as draft" on any step of the four-step wizard. `payload` is
+ * `unknown` deliberately (same trust-boundary posture as
+ * createEstimateAction's `draft` argument) — parseWizardState (wizard.ts)
+ * IS the validation here, run before ever reaching upsertDraft, so a
+ * malformed client payload never becomes a persisted draft row.
+ */
+export async function saveDraftAction(
+  input: { id: string | null; payload: unknown; step: number },
+  estimatorName: string,
+): Promise<SaveDraftResult> {
+  const actor = resolveActor(estimatorName);
+  if (!actor) return { ok: false, error: "Pick who's estimating first." };
+
+  try {
+    // Fix round 1 (adversarial review, 2026-09-08): a server action's
+    // declared TS parameter type is not enforced at runtime — the actual
+    // wire payload could be `null`/`undefined`/a non-object despite what
+    // the signature above says (note `typeof null === "object"` in JS, so
+    // this needs an explicit `=== null` check, not just a `typeof` guard).
+    // Reading `input.payload`/`input.step` now happens ONLY after this
+    // check, and both live inside this `try`, so a malformed `input`
+    // yields `{ok:false}` instead of an unhandled rejection.
+    if (input === null || typeof input !== "object") {
+      return { ok: false, error: "Draft is not valid." };
+    }
+
+    const state = parseWizardState(input.payload);
+    if (!state) {
+      return { ok: false, error: "Draft is not valid." };
+    }
+
+    if (!Number.isInteger(input.step) || input.step < 1 || input.step > 4) {
+      // Fixed message (fix round 1) — no longer echoes the raw input value.
+      return { ok: false, error: "Draft step must be 1–4." };
+    }
+
+    const draft = await upsertDraft(
+      { id: input.id, payload: state, step: input.step as 1 | 2 | 3 | 4 },
+      actor.name,
+    );
+    revalidatePath("/estimates");
+    return {
+      ok: true,
+      draft: { id: draft.id, updated_at: draft.updated_at, current_step: draft.current_step },
+    };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export type DiscardDraftResult = { ok: true } | { ok: false; error: string };
+
+/** Discards an in-progress draft (e.g. the wizard's "Discard" action). */
+export async function discardDraftAction(
+  id: string,
+  estimatorName: string,
+): Promise<DiscardDraftResult> {
+  const actor = resolveActor(estimatorName);
+  if (!actor) return { ok: false, error: "Pick who's estimating first." };
+  if (!isValidEstimateId(id)) return { ok: false, error: "invalid draft id" };
+
+  try {
+    await discardDraft(id, actor.name);
+    revalidatePath("/estimates");
+    return { ok: true };
+  } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
 }

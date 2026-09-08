@@ -88,6 +88,75 @@ vi.mock("@/lib/ledger/repo", () => ({
   createRevenueEntry: createRevenueEntryMock,
 }));
 
+// Estimate redesign, Session 18, 2026-09-08 (plan task A1) — the repo's
+// FIRST auth-branch tests. @/lib/workforce/profile carries a top-level
+// `import "server-only"` and does real Supabase I/O (createSessionClient),
+// so it is fully mocked the same way scheduleActions.ts/exceptionActions.ts
+// are above: OwnerAuthError must come FROM the mock factory (via
+// vi.hoisted) so createForecastOverrideAction's `instanceof` check inside
+// actions.ts matches a rejection constructed in this test file.
+const { requireActiveOwnerMock, OwnerAuthErrorMock } = vi.hoisted(() => {
+  class OwnerAuthErrorMock extends Error {
+    code: "unauthenticated" | "not_owner";
+    constructor(code: "unauthenticated" | "not_owner") {
+      super(code === "unauthenticated" ? "Not signed in." : "Signed in, but not an active owner.");
+      this.name = "OwnerAuthError";
+      this.code = code;
+    }
+  }
+  return {
+    requireActiveOwnerMock: vi.fn(),
+    OwnerAuthErrorMock,
+  };
+});
+vi.mock("@/lib/workforce/profile", () => ({
+  requireActiveOwner: requireActiveOwnerMock,
+  OwnerAuthError: OwnerAuthErrorMock,
+}));
+
+// authMode.ts is a plain pure predicate (no server-only, no I/O) but is
+// mocked anyway so each test can flip enabled/disabled mode without
+// touching `process.env` directly.
+const { isOwnerAuthEnabledMock } = vi.hoisted(() => ({
+  isOwnerAuthEnabledMock: vi.fn(),
+}));
+vi.mock("@/lib/workforce/authMode", () => ({
+  isOwnerAuthEnabled: isOwnerAuthEnabledMock,
+}));
+
+// @/lib/forecasts/repo carries `import "server-only"` and does real
+// Supabase I/O (createAdminClient) — fully mocked, same pattern as
+// @/lib/ledger/repo above. ForecastOverrideError is exported from the
+// mock factory for the same `instanceof` reason as OwnerAuthErrorMock.
+const { createForecastOverrideMock, ForecastOverrideErrorMock } = vi.hoisted(() => {
+  class ForecastOverrideErrorMock extends Error {
+    code: "unknown_job" | "insert_failed";
+    constructor(code: "unknown_job" | "insert_failed", message: string) {
+      super(message);
+      this.name = "ForecastOverrideError";
+      this.code = code;
+    }
+  }
+  return {
+    createForecastOverrideMock: vi.fn(),
+    ForecastOverrideErrorMock,
+  };
+});
+vi.mock("@/lib/forecasts/repo", () => ({
+  createForecastOverride: createForecastOverrideMock,
+  ForecastOverrideError: ForecastOverrideErrorMock,
+}));
+
+// @/lib/jobs/healthRepo carries `import "server-only"` and does real
+// Supabase I/O (createAdminClient) — mocked so the before/after health
+// reads inside createForecastOverrideAction never touch a real client.
+const { getJobHealthDetailMock } = vi.hoisted(() => ({
+  getJobHealthDetailMock: vi.fn(),
+}));
+vi.mock("@/lib/jobs/healthRepo", () => ({
+  getJobHealthDetail: getJobHealthDetailMock,
+}));
+
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
 }));
@@ -117,6 +186,10 @@ beforeEach(() => {
   createCostEntryMock.mockReset();
   correctCostEntryMock.mockReset();
   createRevenueEntryMock.mockReset();
+  requireActiveOwnerMock.mockReset();
+  isOwnerAuthEnabledMock.mockReset();
+  createForecastOverrideMock.mockReset();
+  getJobHealthDetailMock.mockReset();
 });
 
 afterEach(() => {
@@ -713,5 +786,113 @@ describe("createRevenueEntryAction — error mapping", () => {
     const result = await createRevenueEntryAction(REVENUE_ENTRY_INPUT, "Dane");
 
     expect(result).toEqual({ ok: false, error: "boom" });
+  });
+});
+
+// ============================================================
+// createForecastOverrideAction — dual-mode gate (Estimate redesign,
+// Session 18, 2026-09-08, plan task A1). The repo's first auth-branch
+// tests: `isOwnerAuthEnabled()` selects between the Task 8a owner gate
+// (unchanged) and a picker-gate fallback (`authUserId: null`) for when
+// owner auth is dormant, per the ruled state. See jobs/actions.ts's
+// module doc comment on this function for the full contract.
+// ============================================================
+
+const VALID_OVERRIDE_INPUT = {
+  kind: "category" as const,
+  jobNumber: "JOB-1108",
+  category: "dump" as const,
+  expectedRemainingCost: 200,
+  reason: "One more load expected",
+};
+
+describe("createForecastOverrideAction — enabled mode (owner auth, unchanged)", () => {
+  it("returns the sign-in message and never touches createForecastOverride when unauthenticated", async () => {
+    isOwnerAuthEnabledMock.mockReturnValue(true);
+    requireActiveOwnerMock.mockRejectedValue(new OwnerAuthErrorMock("unauthenticated"));
+    const { createForecastOverrideAction } = await importActions();
+
+    const result = await createForecastOverrideAction(VALID_OVERRIDE_INPUT);
+
+    expect(result).toEqual({ ok: false, error: "Sign in as an owner to override forecasts." });
+    expect(createForecastOverrideMock).not.toHaveBeenCalled();
+  });
+
+  it("returns the not-owner message for a signed-in non-owner", async () => {
+    isOwnerAuthEnabledMock.mockReturnValue(true);
+    requireActiveOwnerMock.mockRejectedValue(new OwnerAuthErrorMock("not_owner"));
+    const { createForecastOverrideAction } = await importActions();
+
+    const result = await createForecastOverrideAction(VALID_OVERRIDE_INPUT);
+
+    expect(result).toEqual({ ok: false, error: "Your account is not an active owner." });
+    expect(createForecastOverrideMock).not.toHaveBeenCalled();
+  });
+
+  // Fix round 1 (review finding, minor): a non-OwnerAuthError thrown by
+  // requireActiveOwner() (a real infra/network failure, say) must escape
+  // this action rather than be swallowed as a friendly ok:false — only
+  // OwnerAuthError gets the typed-message treatment (jobs/actions.ts's
+  // `throw e;` rethrow branch).
+  it("rethrows a non-OwnerAuthError from requireActiveOwner() rather than swallowing it", async () => {
+    isOwnerAuthEnabledMock.mockReturnValue(true);
+    requireActiveOwnerMock.mockRejectedValue(new Error("boom"));
+    const { createForecastOverrideAction } = await importActions();
+
+    await expect(createForecastOverrideAction(VALID_OVERRIDE_INPUT)).rejects.toThrow("boom");
+    expect(createForecastOverrideMock).not.toHaveBeenCalled();
+  });
+
+  it("calls createForecastOverride with the authenticated owner's auth id on the success path", async () => {
+    isOwnerAuthEnabledMock.mockReturnValue(true);
+    requireActiveOwnerMock.mockResolvedValue({
+      authUserId: "11111111-1111-1111-1111-111111111111",
+      displayName: "Dane",
+      role: "owner",
+      active: true,
+    });
+    getJobHealthDetailMock.mockResolvedValue(null);
+    createForecastOverrideMock.mockResolvedValue({ id: "override-1" });
+    const { createForecastOverrideAction } = await importActions();
+
+    const result = await createForecastOverrideAction(VALID_OVERRIDE_INPUT);
+
+    expect(createForecastOverrideMock).toHaveBeenCalledWith(
+      expect.objectContaining({ jobNumber: "JOB-1108" }),
+      { authUserId: "11111111-1111-1111-1111-111111111111", displayName: "Dane" },
+    );
+    expect(result.ok).toBe(true);
+  });
+});
+
+describe("createForecastOverrideAction — disabled mode (estimator picker fallback)", () => {
+  it.each([undefined, "", "dane", "Bob"])(
+    "returns the picker message for estimatorName=%j, calling neither requireActiveOwner nor createForecastOverride",
+    async (name) => {
+      isOwnerAuthEnabledMock.mockReturnValue(false);
+      const { createForecastOverrideAction } = await importActions();
+
+      const result = await createForecastOverrideAction(VALID_OVERRIDE_INPUT, name);
+
+      expect(result).toEqual({ ok: false, error: "Pick who's estimating first." });
+      expect(requireActiveOwnerMock).not.toHaveBeenCalled();
+      expect(createForecastOverrideMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it("succeeds with authUserId: null and displayName = the picked name, never calling requireActiveOwner", async () => {
+    isOwnerAuthEnabledMock.mockReturnValue(false);
+    getJobHealthDetailMock.mockResolvedValue(null);
+    createForecastOverrideMock.mockResolvedValue({ id: "override-2" });
+    const { createForecastOverrideAction } = await importActions();
+
+    const result = await createForecastOverrideAction(VALID_OVERRIDE_INPUT, "Dane");
+
+    expect(createForecastOverrideMock).toHaveBeenCalledWith(
+      expect.objectContaining({ jobNumber: "JOB-1108" }),
+      { authUserId: null, displayName: "Dane" },
+    );
+    expect(requireActiveOwnerMock).not.toHaveBeenCalled();
+    expect(result.ok).toBe(true);
   });
 });

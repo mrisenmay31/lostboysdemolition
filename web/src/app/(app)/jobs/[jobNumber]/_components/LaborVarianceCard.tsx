@@ -64,14 +64,14 @@ export function LaborVarianceCard({
     approvedHours === null && provisionalHours === null ? null : (approvedHours ?? 0) + (provisionalHours ?? 0);
 
   return (
-    <details className="rounded-lg border border-zinc-300 p-3 dark:border-zinc-700">
-      <summary className="cursor-pointer text-sm font-medium">
+    <details className="rounded-token border border-line bg-surface p-3">
+      <summary className="cursor-pointer text-sm font-medium text-ink">
         Labor: forecast {hoursFmt(forecastHours)} h vs budget {hoursFmt(budgetHours)} h
       </summary>
 
       <div className="mt-3 flex flex-col gap-4 text-sm">
         <div>
-          <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+          <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
             Productivity
           </h3>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
@@ -83,7 +83,7 @@ export function LaborVarianceCard({
         </div>
 
         <div>
-          <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+          <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
             Cost
           </h3>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
@@ -96,7 +96,7 @@ export function LaborVarianceCard({
           </dl>
         </div>
 
-        <p className="text-xs italic text-zinc-500 dark:text-zinc-400">
+        <p className="text-xs italic text-muted">
           Rate variance — available when approved time carries employee rates (Phase 5)
         </p>
       </div>
@@ -107,8 +107,8 @@ export function LaborVarianceCard({
 function StatPair({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col">
-      <dt className="text-xs text-zinc-500 dark:text-zinc-400">{label}</dt>
-      <dd className="tabular-nums">{value}</dd>
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="tabular-nums text-ink">{value}</dd>
     </div>
   );
 }

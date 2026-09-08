@@ -69,22 +69,22 @@ export default async function CostsPage({ params }: CostsPageProps) {
   return (
     <div className="mx-auto flex w-full max-w-lg flex-col gap-6 p-4 pb-12">
       <header className="flex flex-col gap-1">
-        <Link href={`/jobs/${jobNumber}`} className="w-fit text-xs font-medium underline">
+        <Link href={`/jobs/${jobNumber}`} className="w-fit text-xs font-medium underline text-ink">
           ← {jobNumber}
         </Link>
-        <h1 className="text-xl font-semibold">Costs — {jobNumber}</h1>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">{job.client_name ?? "—"}</p>
+        <h1 className="text-xl font-semibold text-ink">Costs — {jobNumber}</h1>
+        <p className="text-sm text-muted">{job.client_name ?? "—"}</p>
       </header>
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
           Budget vs. entered
         </h2>
         {budgetAmounts ? (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[24rem] border-collapse text-sm">
+            <table className="w-full min-w-[24rem] border-collapse text-sm text-ink">
               <thead>
-                <tr className="text-left text-xs uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                <tr className="text-left text-xs uppercase tracking-wide text-muted">
                   <th className="py-1 pr-2 font-medium">Category</th>
                   <th className="py-1 px-2 text-right font-medium">Budget</th>
                   <th className="py-1 pl-2 text-right font-medium">Entered</th>
@@ -98,11 +98,11 @@ export default async function CostsPage({ params }: CostsPageProps) {
                   );
                   const overBudget = entered > budget;
                   return (
-                    <tr key={category} className="border-t border-zinc-100 dark:border-zinc-900">
+                    <tr key={category} className="border-t border-line-soft">
                       <td className="py-1 pr-2 align-top">
                         {CATEGORY_LABELS[category]}
                         {category === "payment_processing" ? (
-                          <p className="text-xs font-normal text-zinc-500 dark:text-zinc-400">
+                          <p className="text-xs font-normal text-muted">
                             Captured below Gross Profit — never counted in direct costs.
                           </p>
                         ) : null}
@@ -113,7 +113,7 @@ export default async function CostsPage({ params }: CostsPageProps) {
                       <td
                         className={
                           overBudget
-                            ? "py-1 pl-2 text-right align-top tabular-nums text-red-600 dark:text-red-400"
+                            ? "py-1 pl-2 text-right align-top tabular-nums text-danger"
                             : "py-1 pl-2 text-right align-top tabular-nums"
                         }
                       >
@@ -126,7 +126,7 @@ export default async function CostsPage({ params }: CostsPageProps) {
             </table>
           </div>
         ) : (
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">
+          <p className="text-sm text-muted">
             No current budget version — entries still record.
           </p>
         )}
@@ -135,11 +135,11 @@ export default async function CostsPage({ params }: CostsPageProps) {
       <CostEntryForm jobNumber={jobNumber} />
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
           Entries ({sortedEntries.length})
         </h2>
         {sortedEntries.length === 0 ? (
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">No cost entries yet.</p>
+          <p className="text-sm text-muted">No cost entries yet.</p>
         ) : (
           <ul className="flex flex-col gap-3">
             {sortedEntries.map((entry) => {
@@ -148,14 +148,14 @@ export default async function CostsPage({ params }: CostsPageProps) {
               return (
                 <li
                   key={entry.id}
-                  className="rounded-lg border border-zinc-300 p-3 text-sm dark:border-zinc-700"
+                  className="rounded-token border border-line bg-surface p-3 text-sm text-ink"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex flex-col gap-0.5">
                       <span
                         className={
                           isVoid
-                            ? "font-medium text-zinc-400 line-through dark:text-zinc-600"
+                            ? "font-medium text-muted-light line-through"
                             : "font-medium"
                         }
                       >
@@ -164,8 +164,8 @@ export default async function CostsPage({ params }: CostsPageProps) {
                       <span
                         className={
                           isVoid
-                            ? "text-xs text-zinc-400 line-through dark:text-zinc-600"
-                            : "text-xs text-zinc-500 dark:text-zinc-400"
+                            ? "text-xs text-muted-light line-through"
+                            : "text-xs text-muted"
                         }
                       >
                         {formatStatusLabel(entry.state)}
@@ -174,14 +174,14 @@ export default async function CostsPage({ params }: CostsPageProps) {
                     <span
                       className={
                         isVoid
-                          ? "tabular-nums font-medium text-zinc-400 line-through dark:text-zinc-600"
+                          ? "tabular-nums font-medium text-muted-light line-through"
                           : "tabular-nums font-medium"
                       }
                     >
                       {currency.format(entry.amount)}
                     </span>
                   </div>
-                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted">
                     {entry.quantity !== null ? <span>Qty: {entry.quantity}</span> : null}
                     <span>{entry.employee_name ?? entry.vendor_name ?? "—"}</span>
                     <span>{formatDenver(entry.incurred_at)}</span>

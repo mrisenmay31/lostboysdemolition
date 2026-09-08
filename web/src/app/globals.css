@@ -1,26 +1,222 @@
+/* ============================================================
+ * Lost Boys Demolition — web app — estimate redesign, Session 18, 2026-09-08
+ *
+ * Design-token foundation (plan Task D1; spec §5 "Design system"). Replaces
+ * the untouched Next.js scaffold defaults (Arial body, bare zinc utility
+ * classes, a two-token light/dark background/foreground pair) with the full
+ * ink/orange token set from the approved mockup
+ * (docs/prototypes/2026-09-02-estimate-builder-approved.html — its <style>
+ * block is the source of truth for every hex value below; do not invent or
+ * "improve" a color here without updating that mockup first).
+ *
+ * Every color is a CSS custom property defined on bare `:root` for light
+ * mode (the global-constraints rule: "every color a token defined on bare
+ * :root"). Dark mode is redefined twice, deliberately: once under
+ * `@media (prefers-color-scheme: dark)` guarded by `:root:not([data-theme
+ * ="light"])` (system dark, no explicit override), and again under
+ * `:root[data-theme="dark"]` (an explicit user choice wins either
+ * direction). There is no theme toggle wired up yet in this app — the
+ * `[data-theme]` selectors are here so one can be added later without
+ * touching this file again.
+ *
+ * Tokens are exposed to Tailwind 4 via `@theme inline` so utilities like
+ * `bg-ink`, `text-muted`, `border-line`, `bg-accent`, `bg-surface`, and
+ * `bg-canvas` resolve to the live CSS variables (and therefore stay
+ * theme-aware automatically). The legacy `--color-background` /
+ * `--color-foreground` names are kept and remapped onto canvas/ink so nothing
+ * still reading them (pre-redesign consumer code, until later lanes swap to
+ * the new primitives) breaks.
+ *
+ * D2 (`web/src/components/ui/*`) builds every shared primitive on these
+ * tokens; consumer pages are NOT touched by this lane (locked interface —
+ * see the plan's "Locked interfaces" section).
+ * ============================================================ */
+
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* ---- ink / neutrals ---- */
+  --ink: #192534;
+  --ink-soft: #2b3949;
+  --muted: #697585;
+  --muted-light: #98a2ae;
+  --surface: #ffffff;
+  --canvas: #edf0f3;
+  --canvas-warm: #f7f8fa;
+  --line: #dfe4e9;
+  --line-soft: #edf0f3;
+
+  /* ---- accent (brand orange) ---- */
+  --accent: #e45a34;
+  --accent-strong: #cf4d29;
+  --accent-soft: #fff0ea;
+
+  /* ---- status ---- */
+  --success: #27834e;
+  --success-soft: #e8f6ee;
+  --warning: #9f6700;
+  --warning-soft: #fff4d8;
+  --danger: #b63831;
+  --danger-soft: #fde9e7;
+  --info: #315f8a;
+  --info-soft: #e6eef6;
+
+  /* ---- dark "band" surface (the total-bid band is inverted in both themes) ---- */
+  --band: #192534;
+  --band-line: #374657;
+  --band-muted: #adb8c5;
+  --band-good: #7dd5a3;
+
+  /* ---- shape / elevation / focus ---- */
+  --radius: 14px;
+  --shadow: 0 14px 36px rgba(25, 37, 52, 0.1);
+  --focus: 0 0 0 3px rgba(228, 90, 52, 0.32);
+
+  /* ---- legacy aliases kept so pre-redesign consumers don't break ---- */
+  --background: var(--canvas);
+  --foreground: var(--ink);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ink: #e8edf2;
+    --ink-soft: #c9d2dc;
+    --muted: #97a3b1;
+    --muted-light: #6f7b89;
+    --surface: #1b2431;
+    --canvas: #0f151d;
+    --canvas-warm: #151d27;
+    --line: #2c3947;
+    --line-soft: #222d3a;
+
+    --accent: #f0724d;
+    --accent-strong: #ff8560;
+    --accent-soft: #3a2219;
+
+    --success: #6fcf95;
+    --success-soft: #16301f;
+    --warning: #e8b84a;
+    --warning-soft: #3a2d0c;
+    --danger: #f08a83;
+    --danger-soft: #3d1a18;
+    --info: #7fb0dc;
+    --info-soft: #17283a;
+
+    --band: #0b1119;
+    --band-line: #26323f;
+    --band-muted: #8d9aa8;
+    --band-good: #6fcf95;
+
+    --shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+  }
+}
+
+:root[data-theme="dark"] {
+  --ink: #e8edf2;
+  --ink-soft: #c9d2dc;
+  --muted: #97a3b1;
+  --muted-light: #6f7b89;
+  --surface: #1b2431;
+  --canvas: #0f151d;
+  --canvas-warm: #151d27;
+  --line: #2c3947;
+  --line-soft: #222d3a;
+
+  --accent: #f0724d;
+  --accent-strong: #ff8560;
+  --accent-soft: #3a2219;
+
+  --success: #6fcf95;
+  --success-soft: #16301f;
+  --warning: #e8b84a;
+  --warning-soft: #3a2d0c;
+  --danger: #f08a83;
+  --danger-soft: #3d1a18;
+  --info: #7fb0dc;
+  --info-soft: #17283a;
+
+  --band: #0b1119;
+  --band-line: #26323f;
+  --band-muted: #8d9aa8;
+  --band-good: #6fcf95;
+
+  --shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-muted: var(--muted);
+  --color-muted-light: var(--muted-light);
+  --color-surface: var(--surface);
+  --color-canvas: var(--canvas);
+  --color-canvas-warm: var(--canvas-warm);
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
+
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+
+  --color-band: var(--band);
+  --color-band-line: var(--band-line);
+  --color-band-muted: var(--band-muted);
+  --color-band-good: var(--band-good);
+
+  --radius-token: var(--radius);
+
+  --font-sans: var(--font-inter);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+* {
+  box-sizing: border-box;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family:
+    var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+/* Money display: lock digit widths so amounts don't jitter as they change. */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
 }

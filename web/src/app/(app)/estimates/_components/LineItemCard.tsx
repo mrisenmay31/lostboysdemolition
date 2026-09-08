@@ -1,13 +1,37 @@
 "use client";
 
+// UNREFERENCED since 2026-09-08 (estimate redesign, Session 18) — kept
+// pending Matt's per-item deletion OK. Only caller was `EstimateBuilder.tsx`
+// (also unreferenced now). The redesign's `LineItemDraft`
+// (`@/lib/estimates/types`) dropped `laborHours`/`dumpCount`/
+// `materialsCost` in favor of `customerPrice`/`isCustom` (scope lines are
+// now customer-priced, not hours/dumps/materials-priced) — this file still
+// edits the OLD per-line shape, so it now binds to a local
+// `LegacyLineItemDraft` type instead of importing the current one. No
+// behavior change; see EstimateBuilder.tsx's header note for the full
+// context.
+
 import { useState } from "react";
 import { DecimalInputHint, fieldInputClass } from "./Field";
 import { parseNonNegativeDecimal } from "@/lib/estimates/builderLogic";
-import type { LineItemDraft } from "@/lib/estimates/types";
+
+/** Mirrors the pre-redesign `LineItemDraft` shape exactly (see git history
+ *  of `@/lib/estimates/types.ts` before commit a63522e) — kept local so
+ *  this unreferenced legacy component doesn't depend on the current
+ *  (incompatible) `LineItemDraft`. */
+export interface LegacyLineItemDraft {
+  scopeLibraryId?: string | null;
+  name: string;
+  description?: string;
+  laborHours: number;
+  dumpCount: number;
+  materialsCost: number;
+  sortOrder?: number;
+}
 
 interface LineItemCardProps {
-  item: LineItemDraft;
-  onChange: (patch: Partial<LineItemDraft>) => void;
+  item: LegacyLineItemDraft;
+  onChange: (patch: Partial<LegacyLineItemDraft>) => void;
   onRemove: () => void;
 }
 

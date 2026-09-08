@@ -1,5 +1,12 @@
 "use client";
 
+// UNREFERENCED since 2026-09-08 (estimate redesign, Session 18) — kept
+// pending Matt's per-item deletion OK. Only caller was `EstimateBuilder.tsx`
+// (also unreferenced now). Superseded by the shared `@/components/ui/
+// TotalBand` primitive (Task D2), reused on both the Financial and Review
+// steps under `estimates/new/`. No edits needed here — this file only
+// ever consumed `EstimateOutputs`, whose shape the redesign didn't change.
+
 import type { EstimateOutputs } from "@/lib/pricing";
 
 interface StickyTotalBarProps {

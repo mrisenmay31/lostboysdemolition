@@ -19,19 +19,23 @@
 //                 uses supersedes_estimate_id to flip the parent row to
 //                 'superseded' in the same transaction.
 //
-// ECONOMIC DETAILS (Phase 1, v2 Task 2 / Session 2 lane 2d): also builds
-// the `financialDetails` argument create_estimate_with_items_v2 inserts as
-// one estimate_financial_details row in the same transaction, via
-// `computeEstimateEconomics()` (web/src/lib/profitability/
-// estimateEconomics.ts — lane 2a, imported here, never forked). Per that
-// module's documented PRECONDITION, every cost input is cent-rounded HERE,
-// immediately before the call — draft.materialsCost/rentalsCost/
-// expectedDumpCost/subcontractorsCost/otherDirectCost/expectedProcessingCost/
-// quotedPrice may carry float noise from client-side arithmetic; this is
-// the one place that noise is scrubbed before it reaches either the
-// economics engine or the DB's numeric(12,2) columns. `outputs` (the
-// pricing engine's return) is already cent-rounded by computeEstimate()
-// itself, so its fields are passed through as-is.
+// ECONOMIC DETAILS (Phase 1, v2 Task 2 / Session 2 lane 2d; economics
+// inputs re-sourced by the estimate redesign, Session 18, 2026-09-08, spec
+// §4 "Economics"): also builds the `financialDetails` argument
+// create_estimate_with_items_v2 inserts as one estimate_financial_details
+// row in the same transaction, via `computeEstimateEconomics()`
+// (web/src/lib/profitability/estimateEconomics.ts — lane 2a, imported
+// here, never forked). The six raw inputs that used to come straight off
+// the draft (materialsCost/rentalsCost/expectedDumpCost/subcontractorsCost/
+// otherDirectCost/expectedProcessingCost) are no longer estimator-typed
+// fields — they're DERIVED from `draft.jobSpecificCosts`/
+// `draft.otherJobCostsBreakdown` and the engine outputs by
+// `deriveEconomics()` (./wizard.ts), then cent-rounded here immediately
+// before the computeEstimateEconomics() call, per that module's documented
+// PRECONDITION — the derivation can still produce float noise from
+// client-entered breakdown values. `outputs` (the pricing engine's return)
+// is already cent-rounded by computeEstimate() itself, so its fields are
+// passed through as-is.
 //
 // Field mapping from EstimateOutputs -> EstimateEconomicsInput (documented
 // once, here, since it isn't obvious from either side alone):
@@ -41,14 +45,17 @@
 //   markupAmount             <- outputs.profit
 //   dumpPricingBasis         <- outputs.dumpFees      (the PRICED dump allowance)
 //   processingPricingAllowance <- outputs.ccFee        (the PRICED CC-fee allowance)
-// The remaining six EstimateEconomicsInput fields come straight from the
-// six draft cost fields (cent-rounded).
+// The remaining six EstimateEconomicsInput fields come from deriveEconomics()
+// (./wizard.ts), cent-rounded here (fix round 1: this comment previously
+// said they "come straight from the six draft cost fields" — stale since
+// those fields were removed from EstimateDraft by this same redesign).
 // ============================================================
 
 import { roundToCent, type EstimateOutputs } from "@/lib/pricing";
 import { computeEstimateEconomics } from "@/lib/profitability/estimateEconomics";
 import type { RatesConfig } from "@/lib/rates";
 import type { EstimateActor, EstimateDraft } from "./types";
+import { deriveEconomics } from "./wizard";
 
 /** Identifies the parent row a new version supersedes. Omit entirely for
  *  a version-1 create — that's what triggers the OMIT branch above. */
@@ -95,6 +102,10 @@ export function mapDraftToEstimatePayload(
     job_type: draft.jobType ?? null,
     estimate_date: draft.estimateDate ?? null,
     job_details: draft.jobDetails ?? null,
+    // estimate redesign, Session 18, 2026-09-08, spec §4 "Two new
+    // immutable estimate columns".
+    client_business_name: draft.clientBusinessName ?? null,
+    requested_start_date: draft.requestedStartDate ?? null,
     labor_method: draft.laborMethod,
     total_job_hours: draft.totalJobHours ?? null,
     days_at_job: draft.daysAtJob ?? null,
@@ -146,25 +157,39 @@ export function mapDraftToEstimatePayload(
   // keys are deliberately absent from the object, not set to null. The RPC
   // defaults version to 1 and mints estimate_number via nextval().
 
+  // estimate redesign, Session 18, 2026-09-08, spec §4 "Line items become
+  // customer lines": scope lines carry only a customer price now.
+  // labor_hours/dump_count/materials_cost columns still exist on
+  // estimate_line_items (defaulted to 0 by the DB) — they're written 0
+  // here explicitly rather than omitted, matching this module's existing
+  // "the payload states every column" style.
   const lineItems: Record<string, unknown>[] = draft.lineItems.map((item, index) => ({
     scope_library_id: item.scopeLibraryId ?? null,
     name: item.name,
     description: item.description ?? "",
-    labor_hours: item.laborHours,
-    dump_count: item.dumpCount,
-    materials_cost: item.materialsCost,
+    customer_price: roundToCent(item.customerPrice),
+    is_custom: item.isCustom,
     sort_order: item.sortOrder ?? index,
+    labor_hours: 0,
+    dump_count: 0,
+    materials_cost: 0,
   }));
 
-  // Cent-round every cost input BEFORE calling computeEstimateEconomics —
-  // its documented PRECONDITION (estimateEconomics.ts header). outputs.*
-  // fields are already cent-rounded by computeEstimate() itself.
-  const materialsCost = roundToCent(draft.materialsCost);
-  const rentalsCost = roundToCent(draft.rentalsCost);
-  const expectedDumpCost = roundToCent(draft.expectedDumpCost);
-  const subcontractorsCost = roundToCent(draft.subcontractorsCost);
-  const otherDirectCost = roundToCent(draft.otherDirectCost);
-  const expectedProcessingCost = roundToCent(draft.expectedProcessingCost);
+  // estimate redesign, Session 18, 2026-09-08: the six raw economics
+  // inputs are no longer draft fields — deriveEconomics() (./wizard.ts)
+  // derives them from jobSpecificCosts/otherJobCostsBreakdown and the
+  // engine outputs (spec §4 "Economics"). Cent-round every cost input
+  // BEFORE calling computeEstimateEconomics — its documented PRECONDITION
+  // (estimateEconomics.ts header): a breakdown value entered by the
+  // estimator can still carry client-side float noise. outputs.* fields
+  // are already cent-rounded by computeEstimate() itself.
+  const derivedEconomicsInputs = deriveEconomics(draft, outputs, ratesConfig.estimatedDumpCostPerLoad);
+  const materialsCost = roundToCent(derivedEconomicsInputs.materialsCost);
+  const rentalsCost = roundToCent(derivedEconomicsInputs.rentalsCost);
+  const expectedDumpCost = roundToCent(derivedEconomicsInputs.expectedDumpCost);
+  const subcontractorsCost = roundToCent(derivedEconomicsInputs.subcontractorsCost);
+  const otherDirectCost = roundToCent(derivedEconomicsInputs.otherDirectCost);
+  const expectedProcessingCost = roundToCent(derivedEconomicsInputs.expectedProcessingCost);
   const quotedPriceForEconomics =
     draft.quotedPrice === null || draft.quotedPrice === undefined ? null : roundToCent(draft.quotedPrice);
 

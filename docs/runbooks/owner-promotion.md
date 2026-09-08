@@ -1,5 +1,10 @@
 # Owner promotion + Supabase Auth configuration runbook
 
+> **⚠️ DORMANT while `OWNER_AUTH_ENABLED` is unset (Session 18, 2026-09-08):**
+> the proxy, the `/jobs` layout gate, the `/` flip, and the forecast-override
+> owner gate are all bypassed; `/` → `/jobs` for everyone. Set
+> `OWNER_AUTH_ENABLED=true` in Vercel to re-arm; nothing below changes.
+
 v2 Task 8a (Session 14, 2026-08-27). Run at the session's production gate,
 each step on Matt's explicit go. Idempotent; re-runnable.
 

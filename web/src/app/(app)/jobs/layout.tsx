@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getWorkforceSession, isActiveOwner } from "@/lib/workforce/profile";
 import { signOutAction } from "@/app/auth/actions";
+import { isOwnerAuthEnabled } from "@/lib/workforce/authMode";
 
 /**
  * v2 Task 8a: the financial-route gate. Every route under /jobs — the
@@ -12,8 +13,19 @@ import { signOutAction } from "@/app/auth/actions";
  *
  * The estimator picker surface (/estimates/*) is deliberately outside
  * this gate and unchanged — see CLAUDE.md "No-login estimate tool".
+ *
+ * DORMANT MODE (Estimate redesign, Session 18, 2026-09-08, plan task A1):
+ * when `isOwnerAuthEnabled()` is false (the ruled default), every /jobs
+ * route renders for everyone with NO session read at all and NO
+ * "Signed in as" bar — Dane and Jackson need this surface with no login.
+ * When the flag is `"true"`, behavior below is byte-for-byte what this
+ * layout did before the flag existed.
  */
 export default async function JobsLayout({ children }: { children: React.ReactNode }) {
+  if (!isOwnerAuthEnabled()) {
+    return <>{children}</>;
+  }
+
   const session = await getWorkforceSession();
   if (session.status === "unauthenticated") {
     redirect("/auth/sign-in?next=/jobs");

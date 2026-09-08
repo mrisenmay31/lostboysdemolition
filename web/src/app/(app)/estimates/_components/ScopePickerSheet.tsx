@@ -1,5 +1,13 @@
 "use client";
 
+// UNREFERENCED since 2026-09-08 (estimate redesign, Session 18) — kept
+// pending Matt's per-item deletion OK. Only caller was `EstimateBuilder.tsx`
+// (also unreferenced now). Superseded by `estimates/new/_components/
+// ScopePicker.tsx`, which implements the redesign's search-plus-chips
+// scope picker over customer-priced lines. No edits needed here — this
+// file type-checks as-is (it only ever consumed `ScopeLibraryItem`, whose
+// shape the redesign didn't change).
+
 import type { ScopeLibraryItem } from "@/lib/estimates/builderLogic";
 
 interface ScopePickerSheetProps {

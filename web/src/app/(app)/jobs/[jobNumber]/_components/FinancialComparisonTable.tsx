@@ -93,18 +93,18 @@ export function FinancialComparisonTable({ comparison }: FinancialComparisonTabl
 
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
         Financial comparison
       </h2>
 
       {/* Desktop / wide viewports: real table, scrolls internally only. */}
       <div className="hidden overflow-x-auto sm:block">
-        <table className="w-full min-w-[36rem] border-collapse text-sm">
-          <caption className="caption-bottom pt-2 text-left text-xs italic text-zinc-500 dark:text-zinc-400">
+        <table className="w-full min-w-[36rem] border-collapse text-sm text-ink">
+          <caption className="caption-bottom pt-2 text-left text-xs italic text-muted">
             {FOOTNOTE}
           </caption>
           <thead>
-            <tr className="text-left text-xs uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+            <tr className="text-left text-xs uppercase tracking-wide text-muted">
               <th scope="col" className="py-1.5 pr-3 font-medium">
                 Category
               </th>
@@ -128,8 +128,8 @@ export function FinancialComparisonTable({ comparison }: FinancialComparisonTabl
                 key={row.key}
                 className={
                   row.emphasize
-                    ? "border-t border-zinc-300 font-medium dark:border-zinc-700"
-                    : "border-t border-zinc-100 dark:border-zinc-900"
+                    ? "border-t border-line font-medium"
+                    : "border-t border-line-soft"
                 }
               >
                 <td className="py-1.5 pr-3">{row.label}</td>
@@ -150,8 +150,8 @@ export function FinancialComparisonTable({ comparison }: FinancialComparisonTabl
             key={row.key}
             className={
               row.emphasize
-                ? "rounded-lg border border-zinc-300 bg-zinc-50 p-3 dark:border-zinc-700 dark:bg-zinc-900"
-                : "rounded-lg border border-zinc-200 p-3 dark:border-zinc-800"
+                ? "rounded-token border border-line bg-canvas-warm p-3 text-ink"
+                : "rounded-token border border-line-soft p-3 text-ink"
             }
           >
             <p className={row.emphasize ? "text-sm font-semibold" : "text-sm font-medium"}>
@@ -165,7 +165,7 @@ export function FinancialComparisonTable({ comparison }: FinancialComparisonTabl
             </dl>
           </div>
         ))}
-        <p className="text-xs italic text-zinc-500 dark:text-zinc-400">{FOOTNOTE}</p>
+        <p className="text-xs italic text-muted">{FOOTNOTE}</p>
       </div>
     </section>
   );
@@ -174,7 +174,7 @@ export function FinancialComparisonTable({ comparison }: FinancialComparisonTabl
 function ValuePair({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col">
-      <dt className="text-xs text-zinc-500 dark:text-zinc-400">{label}</dt>
+      <dt className="text-xs text-muted">{label}</dt>
       <dd className="tabular-nums">{value}</dd>
     </div>
   );

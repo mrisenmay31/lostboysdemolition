@@ -10,6 +10,11 @@
 // pull in server-only too. Living in its own zero-dependency module lets
 // both estimateDoc.ts and estimateFields.ts import it directly without
 // coupling to each other or to client.ts.
+//
+// NO CALLERS since 2026-09-08 (estimate redesign, Session 18): the GHL
+// doc and Scope Notes now use the stored estimate_line_items.customer_price.
+// Kept pending Matt's deletion OK; tests remain as the spec of the
+// algorithm.
 // ============================================================
 
 function toCents(dollars: number): number {

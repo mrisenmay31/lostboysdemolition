@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useEstimator } from "@/app/(app)/EstimatorChip";
+import { Button, Card } from "@/components/ui";
 import {
   LIFECYCLE_ACTION_STATUSES,
   statusLabel,
@@ -16,6 +17,10 @@ interface StatusActionsProps {
 }
 
 /**
+ * Lost Boys Demolition — web app — estimate redesign, Session 18, 2026-09-08
+ * (plan Task P2 — restyle only; props/actions/logic unchanged from the
+ * pre-redesign component).
+ *
  * Sent / Accepted / Declined buttons — the ONLY 3 statuses the detail
  * page ever offers as a button (Task 11b binding carry #2:
  * `updateStatusAction` itself still accepts any of the 6 DB values —
@@ -41,35 +46,29 @@ export function StatusActions({ estimateId, currentStatus }: StatusActionsProps)
   }
 
   return (
-    <section className="flex flex-col gap-2">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-        Status
-      </h2>
+    <Card title="Status">
       <div className="flex gap-2">
         {LIFECYCLE_ACTION_STATUSES.map((status) => {
           const isCurrent = status === currentStatus;
           return (
-            <button
+            <Button
               key={status}
-              type="button"
+              variant={isCurrent ? "primary" : "secondary"}
+              size="md"
               disabled={pending || isCurrent}
               onClick={() => handleSetStatus(status)}
-              className={`h-10 flex-1 rounded-lg border text-sm font-medium disabled:opacity-60 ${
-                isCurrent
-                  ? "border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900"
-                  : "border-zinc-300 text-zinc-700 dark:border-zinc-700 dark:text-zinc-300"
-              }`}
+              className="flex-1"
             >
               {statusLabel(status)}
-            </button>
+            </Button>
           );
         })}
       </div>
       {error ? (
-        <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-xs font-semibold text-danger">
           {error}
         </p>
       ) : null}
-    </section>
+    </Card>
   );
 }

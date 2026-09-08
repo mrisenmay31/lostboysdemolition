@@ -17,18 +17,31 @@
 // field names — including the real DB row shape — satisfies them
 // without adaptation.
 //
-// Payload shape and the allocation rule are pinned by the Task 10
-// brief and live-validated against GHL's real /invoices/estimate
-// validator via the one-off spike documented in task-10-report.md.
+// Payload shape is pinned by the Task 10 brief and live-validated against
+// GHL's real /invoices/estimate validator via the one-off spike documented
+// in task-10-report.md.
+//
+// Line item amounts (estimate redesign, Session 18, 2026-09-08, spec §4
+// "GHL document and Scope Notes use the stored customer_price"): each doc
+// line's amount is now the stored `estimate_line_items.customer_price`
+// directly, not a proportional allocation of the doc total across labor/
+// dump/materials weights. The DB's create-v2 line-sum guard enforces
+// sum(customer_price) === coalesce(quoted_price, total_bid) at write time,
+// so this builder can trust the stored prices without re-deriving or
+// re-validating that sum itself. allocateAmounts (allocation.ts) has no
+// callers left in this module — see that file's header note.
+//
+// G1 fix 0 (same day, coordinator addendum): every estimate that predates
+// this redesign stores customer_price = 0 on every line. Re-pushing one of
+// those verbatim would send the customer a document full of $0.00 lines —
+// pricedLines.ts's resolvePricedLines() catches that (every line's price
+// zero, or no lines at all) and folds it into the same "Demolition
+// services" fallback the true zero-line case already used. See that
+// module's header for the full rationale.
 // ============================================================
 
 import { ghlFetch, listEstimateDocs } from "./client";
-import { allocateAmounts } from "./allocation";
-
-// Re-exported for callers/tests that import allocateAmounts from this
-// module (its historical home) — see allocation.ts's header for why the
-// definition itself moved there in task T9f.
-export { allocateAmounts };
+import { resolvePricedLines } from "./pricedLines";
 
 // ── Env accessor — lazy, called per-request, never at module scope ──────────
 // Duplicated (not imported) from client.ts's private getLocationId(): that
@@ -45,32 +58,37 @@ function getLocationId(): string {
 
 // ── Input shapes (structural — see header note) ──────────────────────────
 
-/** The subset of an `estimates` row this builder reads. `labor_rate` and
- *  `dump_rate` are the rate-snapshot columns on the estimate header (not
- *  per-line) — every line item's direct cost is computed against these. */
+/** The subset of an `estimates` row this builder reads. `quoted_price`
+ *  (falling back to `total_bid`) is used only for the zero-line fallback
+ *  item below — every real line's own amount comes from its stored
+ *  `customer_price` (see EstimateLineItemForDoc), not from this total. */
 export interface EstimateForDoc {
   id: string;
   estimate_number: number;
   version: number;
   quoted_price: number | null;
   total_bid: number;
-  labor_rate: number;
-  dump_rate: number;
   /** Date-only ISO string, e.g. "2026-08-14". */
   estimate_date: string;
   job_name?: string | null;
   job_address?: string | null;
 }
 
-/** The subset of an `estimate_line_items` row this builder reads. */
+/** The subset of an `estimate_line_items` row this builder reads.
+ *  `customer_price` (estimate redesign, Session 18, 2026-09-08) IS the doc
+ *  line's amount — no allocation, no rate math. */
 export interface EstimateLineItemForDoc {
   id?: string;
   name: string;
   description?: string | null;
   sort_order: number;
-  labor_hours?: number | null;
-  dump_count?: number | null;
-  materials_cost?: number | null;
+  customer_price: number;
+  /** Not read by this builder — a custom line renders exactly like a
+   *  library line (same name/description/customer_price/sort_order).
+   *  Declared here only so a real `estimate_line_items` row (which does
+   *  carry it) needs no adaptation, and so tests can express the
+   *  is_custom axis explicitly. */
+  is_custom?: boolean;
 }
 
 /** The GHL contact this doc attaches to — all four fields are required by
@@ -89,7 +107,7 @@ export interface BuildEstimateDocOptions {
    *  (REVISED)" instead of "ESTIMATE". */
   isRevision?: boolean;
   /** Rendered into the fallback single line item's description when there
-   *  are no line items to allocate across. Defaults to "". */
+   *  are no line items at all. Defaults to "". */
   jobScopeSummary?: string;
 }
 
@@ -132,41 +150,37 @@ export interface CreateEstimatesDto {
   expiryDate: string;
 }
 
-// ── Allocation — see allocation.ts (moved there by task T9f, re-exported
-//    above for existing import paths) ─────────────────────────────────────
-
-function directCost(li: EstimateLineItemForDoc, laborRate: number, dumpRate: number): number {
-  return (li.labor_hours ?? 0) * laborRate + (li.dump_count ?? 0) * dumpRate + (li.materials_cost ?? 0);
-}
+// ── Item building — one line per line item, amount = its stored
+//    customer_price (estimate redesign, Session 18, 2026-09-08); a legacy
+//    all-zero-price estimate folds into the "Demolition services"
+//    fallback instead (G1 fix 0 — see pricedLines.ts's header) ──────────
 
 function buildItems(
-  estimate: EstimateForDoc,
   lineItems: EstimateLineItemForDoc[],
   docTotal: number,
   jobScopeSummary: string,
 ): EstimateDocItem[] {
-  if (lineItems.length === 0) {
+  const sorted = [...lineItems].sort((a, b) => a.sort_order - b.sort_order);
+  const resolved = resolvePricedLines(sorted, docTotal);
+
+  if (resolved.usesFallback) {
     return [
       {
-        name: "Demolition Services",
+        name: resolved.fallbackName,
         description: jobScopeSummary || "",
         qty: 1,
-        amount: docTotal,
+        amount: resolved.fallbackPrice,
         currency: "USD",
         type: "one_time",
       },
     ];
   }
 
-  const sorted = [...lineItems].sort((a, b) => a.sort_order - b.sort_order);
-  const weights = sorted.map((li) => directCost(li, estimate.labor_rate, estimate.dump_rate));
-  const amounts = allocateAmounts(docTotal, weights);
-
-  return sorted.map((li, i) => ({
+  return resolved.lines.map((li) => ({
     name: li.name,
     description: li.description ?? "",
     qty: 1,
-    amount: amounts[i],
+    amount: li.customer_price,
     currency: "USD",
     type: "one_time",
   }));
@@ -236,7 +250,7 @@ export function buildEstimateDocPayload(
       `buildEstimateDocPayload: estimate ${estimate.id} has no usable price — quoted_price and total_bid are both missing/invalid`,
     );
   }
-  const items = buildItems(estimate, lineItems, docTotal, options.jobScopeSummary ?? "");
+  const items = buildItems(lineItems, docTotal, options.jobScopeSummary ?? "");
 
   const issueDate = estimate.estimate_date;
   const expiryDate = addDaysIso(issueDate, 30);

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEstimator } from "@/app/(app)/EstimatorChip";
 import { cancelScheduledJobAction } from "../../actions";
 import type { CancelJobErrorCode } from "@/lib/jobs/scheduleActions";
+import { Banner, Button, Textarea } from "@/components/ui";
 
 // ============================================================
 // Lost Boys Demolition — web app — v2 Task 6 Lane C: job detail
@@ -96,25 +97,24 @@ export function CancelJobPanel({ jobNumber }: CancelJobPanelProps) {
 
   if (done) {
     return (
-      <div className="rounded-lg border border-emerald-300 p-3 text-sm dark:border-emerald-700">
-        <p className="font-medium text-emerald-700 dark:text-emerald-400">
-          {done === "postponed" ? "Job postponed." : "Job marked closed lost."}
-        </p>
-      </div>
+      <Banner
+        tone="success"
+        title={done === "postponed" ? "Job postponed." : "Job marked closed lost."}
+      />
     );
   }
 
   return (
-    <details className="rounded-lg border border-red-300 p-3 dark:border-red-800">
-      <summary className="cursor-pointer text-sm font-medium text-red-700 dark:text-red-400">
+    <details className="rounded-token border border-danger p-3">
+      <summary className="cursor-pointer text-sm font-medium text-danger">
         Cancel / postpone…
       </summary>
 
       <form onSubmit={handleSubmit} className="mt-3 flex flex-col gap-3">
         <fieldset className="flex flex-col gap-2">
-          <legend className="text-sm font-medium">Resolution</legend>
+          <legend className="text-sm font-medium text-ink">Resolution</legend>
           {RESOLUTIONS.map((option) => (
-            <label key={option.value} className="flex items-start gap-2 text-sm">
+            <label key={option.value} className="flex items-start gap-2 text-sm text-ink">
               <input
                 type="radio"
                 name="cancel-resolution"
@@ -129,32 +129,27 @@ export function CancelJobPanel({ jobNumber }: CancelJobPanelProps) {
         </fieldset>
 
         <label className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium">Reason</span>
-          <textarea
+          <span className="text-sm font-medium text-ink">Reason</span>
+          <Textarea
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             rows={2}
             required
-            className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-base dark:border-zinc-700 dark:bg-zinc-900"
           />
         </label>
 
-        <button
-          type="submit"
-          disabled={pending || !estimator}
-          className="h-11 w-full rounded-lg bg-red-700 text-sm font-semibold text-white disabled:opacity-60 dark:bg-red-600"
-        >
+        <Button type="submit" variant="danger" disabled={pending || !estimator} className="w-full">
           {pending ? "Submitting…" : "Submit"}
-        </button>
+        </Button>
 
         {!estimator ? (
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          <p className="text-xs text-muted">
             Pick who&apos;s estimating first.
           </p>
         ) : null}
 
         {error ? (
-          <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
+          <p role="alert" className="text-xs font-medium text-danger">
             {error}
           </p>
         ) : null}

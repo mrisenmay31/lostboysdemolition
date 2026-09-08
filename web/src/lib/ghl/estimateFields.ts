@@ -21,14 +21,14 @@
 // "server-only" mock. It is a pure array transform with zero GHL-client
 // dependency, so moving it doesn't cost anything.
 //
-// allocateAmounts is imported from "./allocation" (not "./estimateDoc",
-// its historical home) for the same reason: estimateDoc.ts itself imports
-// client.ts for real ghlFetch calls, so importing from estimateDoc.ts
-// would transitively pull in server-only here too. allocation.ts has zero
-// dependencies, so this module stays genuinely guard-free.
+// Scope Notes' per-line prices (estimate redesign, Session 18,
+// 2026-09-08, spec §4) render the stored `estimate_line_items.customer_price`
+// directly — no allocateAmounts call, no rate math. This module stays
+// guard-free (no import of estimateDoc.ts/client.ts, which carry
+// "server-only") because it now has zero non-type dependencies of its own.
 // ============================================================
 
-import { allocateAmounts } from "./allocation";
+import { resolvePricedLines } from "./pricedLines";
 import type { GhlCustomFieldWrite, GhlOpportunity } from "./types";
 import type { EstimateLineItemRow, EstimateRow } from "@/lib/estimates/types";
 
@@ -134,8 +134,6 @@ export interface BuildScopeNotesInput {
     | "quote_override_reason"
     | "markup_pct"
     | "true_margin_pct"
-    | "labor_rate"
-    | "dump_rate"
   >;
   lineItems: EstimateLineItemRow[];
   /** Line item names that didn't match a live Job Scope option — see
@@ -153,11 +151,27 @@ function money(n: number): string {
 
 /** Renders the Scope Notes text block pushed into GHL's `PdNTCRzIpYi3IANr71eh`
  *  field: est#/version, quoted-vs-calculated (+ override reason when they
- *  differ), markup + true margin, one line per line item (hours/dumps/
- *  materials/allocated price — using the SAME largest-remainder allocation
- *  as the estimate doc, so the two documents never disagree), any scope
- *  names that fell out of the Job Scope multi-select, and the GHL doc
- *  number once known. Pure text — no GHL write logic here. */
+ *  differ), markup + true margin, one line per line item — estimate
+ *  redesign, Session 18, 2026-09-08, spec §4: each line is
+ *  `- <name> — <stored customer_price>`, no allocation, so this notes
+ *  block and the GHL estimate doc (estimateDoc.ts) always agree on every
+ *  line's amount because both read the same stored number. A zero-line
+ *  estimate mirrors estimateDoc.ts's fallback: a single "Demolition
+ *  services" line at the doc total (quoted_price ?? total_bid).
+ *
+ *  G1 fix 0 (same day, coordinator addendum): a LEGACY estimate — every
+ *  line's stored customer_price is 0, from before this redesign — folds
+ *  into that same fallback (resolvePricedLines, shared with
+ *  estimateDoc.ts) rather than listing every line at $0.00. Unlike the
+ *  GHL doc, Scope Notes still lists those legacy line names so the
+ *  crew-visible scope isn't lost — one `- <name>` line each, no
+ *  dash-amount, right after the fallback line. A MIXED estimate (some
+ *  zero, some priced) is left alone: every line renders with its own
+ *  stored price, $0 lines included verbatim.
+ *
+ *  Any scope names that fell out of the Job Scope multi-select, and the
+ *  GHL doc number once known, close out the block. Pure text — no GHL
+ *  write logic here. */
 export function buildScopeNotes(input: BuildScopeNotesInput): string {
   const { estimate, lineItems, droppedScopeNames, docNumber } = input;
   const lines: string[] = [];
@@ -177,20 +191,19 @@ export function buildScopeNotes(input: BuildScopeNotesInput): string {
 
   lines.push(`Markup: ${estimate.markup_pct}% | True margin: ${estimate.true_margin_pct}%`);
 
-  if (lineItems.length > 0) {
-    lines.push("");
-    lines.push("Line items:");
-    const sorted = [...lineItems].sort((a, b) => a.sort_order - b.sort_order);
-    const docTotal = quoted ?? calc;
-    const weights = sorted.map(
-      (li) => li.labor_hours * estimate.labor_rate + li.dump_count * estimate.dump_rate + li.materials_cost,
-    );
-    const amounts = allocateAmounts(docTotal, weights);
-    sorted.forEach((li, i) => {
-      const dumpLabel = li.dump_count === 1 ? "dump" : "dumps";
-      lines.push(
-        `- ${li.name} — ${li.labor_hours} hrs, ${li.dump_count} ${dumpLabel}, ${money(li.materials_cost)} materials — ${money(amounts[i])}`,
-      );
+  lines.push("");
+  lines.push("Line items:");
+  const docTotal = quoted ?? calc;
+  const sorted = [...lineItems].sort((a, b) => a.sort_order - b.sort_order);
+  const resolved = resolvePricedLines(sorted, docTotal);
+  if (resolved.usesFallback) {
+    lines.push(`- ${resolved.fallbackName} — ${money(resolved.fallbackPrice)}`);
+    resolved.droppedNames.forEach((name) => {
+      lines.push(`- ${name}`);
+    });
+  } else {
+    resolved.lines.forEach((li) => {
+      lines.push(`- ${li.name} — ${money(li.customer_price)}`);
     });
   }
 

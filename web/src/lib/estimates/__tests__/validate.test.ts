@@ -11,17 +11,14 @@ function baseQuickDraft(overrides: Partial<EstimateDraft> = {}): EstimateDraft {
     jobName: "Test Job",
     clientName: "Test Client",
     clientType: "Homeowner",
+    clientBusinessName: null,
+    requestedStartDate: null,
     laborMethod: "total_hours",
     totalJobHours: 20,
     dumpCount: 1,
     jobSpecificCosts: 100,
     markupPct: 25,
-    materialsCost: 0,
-    rentalsCost: 0,
-    expectedDumpCost: 0,
-    subcontractorsCost: 0,
-    otherDirectCost: 0,
-    expectedProcessingCost: 0,
+    otherJobCostsBreakdown: null,
     lineItems: [],
     ...overrides,
   };
@@ -70,93 +67,203 @@ describe("validateEstimateDraft — quick mode (no line items)", () => {
   });
 });
 
-describe("validateEstimateDraft — itemized-mode reconciliation", () => {
-  const reconciledDraft = baseQuickDraft({
-    totalJobHours: 12,
-    dumpCount: 1.5,
-    jobSpecificCosts: 200,
-    lineItems: [
-      {
-        name: "Interior demo",
-        laborHours: 8,
-        dumpCount: 1,
-        materialsCost: 50,
-        sortOrder: 0,
-      },
-      {
-        name: "Haul-off",
-        laborHours: 4,
-        dumpCount: 0.5,
-        materialsCost: 75,
-        sortOrder: 1,
-      },
-    ],
+describe("validateEstimateDraft — new nullable fields (estimate redesign, Session 18)", () => {
+  it("accepts clientBusinessName and requestedStartDate as non-null strings", () => {
+    const result = validateEstimateDraft(
+      baseQuickDraft({ clientBusinessName: "Ramirez LLC", requestedStartDate: "2026-10-01" }),
+    );
+    expect(result.success).toBe(true);
+    expect(result.success && result.data.clientBusinessName).toBe("Ramirez LLC");
+    expect(result.success && result.data.requestedStartDate).toBe("2026-10-01");
   });
 
-  it("accepts a draft whose header totals exactly match the line item sums", () => {
-    const result = validateEstimateDraft(reconciledDraft);
+  it("requestedStartDate null is ok (no known start date yet)", () => {
+    const result = validateEstimateDraft(baseQuickDraft({ requestedStartDate: null }));
     expect(result.success).toBe(true);
   });
 
-  it("accepts a mismatch within the 0.01 epsilon (float noise)", () => {
-    const result = validateEstimateDraft({
-      ...reconciledDraft,
-      totalJobHours: 12.005,
-    });
-    expect(result.success).toBe(true);
-  });
-
-  it("rejects when totalJobHours does not equal the sum of line item laborHours", () => {
-    const result = validateEstimateDraft({ ...reconciledDraft, totalJobHours: 10 });
+  // Fix round 2 (review-caught): fix round 1 added the regex but never
+  // added the rejection test proving it actually fires.
+  it("rejects requestedStartDate in MM/DD/YYYY form", () => {
+    const result = validateEstimateDraft(baseQuickDraft({ requestedStartDate: "10/01/2026" }));
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.errors.some((e) => e.includes("totalJobHours"))).toBe(true);
-    }
-  });
-
-  it("LOCK: accepts a mismatch exactly AT the 0.01 epsilon boundary", () => {
-    // Math.abs(diff) > RECONCILE_EPSILON is a strict `>`, so a diff of
-    // exactly 0.01 must still pass (only diffs strictly greater than 0.01
-    // are rejected).
-    const result = validateEstimateDraft({
-      ...reconciledDraft,
-      totalJobHours: reconciledDraft.totalJobHours! + 0.01,
-    });
-    expect(result.success).toBe(true);
-  });
-
-  it("LOCK: rejects a mismatch just OVER the 0.01 epsilon boundary (0.02 drift)", () => {
-    const result = validateEstimateDraft({
-      ...reconciledDraft,
-      totalJobHours: reconciledDraft.totalJobHours! + 0.02,
-    });
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.errors.some((e) => e.includes("totalJobHours"))).toBe(true);
-    }
-  });
-
-  it("rejects when dumpCount does not equal the sum of line item dumpCount", () => {
-    const result = validateEstimateDraft({ ...reconciledDraft, dumpCount: 5 });
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.errors.some((e) => e.includes("dumpCount") && !e.includes("laborHours"))).toBe(
+      expect(result.errors.some((e) => e.includes("requestedStartDate must be YYYY-MM-DD"))).toBe(
         true,
       );
     }
   });
 
-  it("rejects when jobSpecificCosts is less than the sum of line item materialsCost", () => {
-    const result = validateEstimateDraft({ ...reconciledDraft, jobSpecificCosts: 10 });
+  it("rejects requestedStartDate missing zero-padding (2026-1-1)", () => {
+    const result = validateEstimateDraft(baseQuickDraft({ requestedStartDate: "2026-1-1" }));
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.errors.some((e) => e.includes("jobSpecificCosts"))).toBe(true);
+      expect(result.errors.some((e) => e.includes("requestedStartDate must be YYYY-MM-DD"))).toBe(
+        true,
+      );
+    }
+  });
+});
+
+// ============================================================
+// estimateDate — final fix wave, Session 20, 2026-09-08, final-review.md
+// Minor #8. baseQuickDraft above never sets estimateDate at all (the
+// omitted-field/undefined case), and that continues to pass every other
+// test in this file unmodified — proof the regex doesn't break the
+// common "field not supplied" shape .nullish() already covered.
+// ============================================================
+
+describe("validateEstimateDraft — estimateDate (final fix wave, Session 20)", () => {
+  it("accepts a valid YYYY-MM-DD estimateDate", () => {
+    const result = validateEstimateDraft(baseQuickDraft({ estimateDate: "2026-09-08" }));
+    expect(result.success).toBe(true);
+    expect(result.success && result.data.estimateDate).toBe("2026-09-08");
+  });
+
+  it("accepts an empty string (unlike requestedStartDate, this field's source is always a plain string, never null, from the wizard)", () => {
+    const result = validateEstimateDraft(baseQuickDraft({ estimateDate: "" }));
+    expect(result.success).toBe(true);
+  });
+
+  it("accepts null", () => {
+    const result = validateEstimateDraft(baseQuickDraft({ estimateDate: null }));
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects estimateDate in MM/DD/YYYY form", () => {
+    const result = validateEstimateDraft(baseQuickDraft({ estimateDate: "09/08/2026" }));
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.errors.some((e) => e.includes("estimateDate must be YYYY-MM-DD"))).toBe(true);
     }
   });
 
-  it("accepts jobSpecificCosts strictly greater than the line item materials sum (buffer allowed)", () => {
-    const result = validateEstimateDraft({ ...reconciledDraft, jobSpecificCosts: 1000 });
+  it("rejects estimateDate missing zero-padding (2026-9-8)", () => {
+    const result = validateEstimateDraft(baseQuickDraft({ estimateDate: "2026-9-8" }));
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.errors.some((e) => e.includes("estimateDate must be YYYY-MM-DD"))).toBe(true);
+    }
+  });
+});
+
+describe("validateEstimateDraft — otherJobCostsBreakdown reconciliation (estimate redesign, Session 18)", () => {
+  it("accepts a draft with no breakdown at all (lump-only entry)", () => {
+    const result = validateEstimateDraft(baseQuickDraft({ jobSpecificCosts: 250, otherJobCostsBreakdown: null }));
     expect(result.success).toBe(true);
+  });
+
+  it("accepts a breakdown that sums exactly to jobSpecificCosts", () => {
+    const result = validateEstimateDraft(
+      baseQuickDraft({
+        jobSpecificCosts: 100,
+        otherJobCostsBreakdown: { materials: 40, rentals: 20, subcontractors: 15, otherDirect: 25 },
+      }),
+    );
+    expect(result.success).toBe(true);
+  });
+
+  it("accepts a breakdown mismatch within the 0.01 epsilon (float noise)", () => {
+    const result = validateEstimateDraft(
+      baseQuickDraft({
+        jobSpecificCosts: 100,
+        otherJobCostsBreakdown: { materials: 40.005, rentals: 20, subcontractors: 15, otherDirect: 25 },
+      }),
+    );
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects a breakdown that does not sum to jobSpecificCosts", () => {
+    const result = validateEstimateDraft(
+      baseQuickDraft({
+        jobSpecificCosts: 100,
+        otherJobCostsBreakdown: { materials: 40, rentals: 20, subcontractors: 15, otherDirect: 10 },
+      }),
+    );
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.errors.some((e) => e.includes("otherJobCostsBreakdown"))).toBe(true);
+    }
+  });
+
+  it("rejects a negative category within the breakdown", () => {
+    const result = validateEstimateDraft(
+      baseQuickDraft({
+        jobSpecificCosts: 100,
+        otherJobCostsBreakdown: { materials: -1, rentals: 20, subcontractors: 15, otherDirect: 66 },
+      }),
+    );
+    expect(result.success).toBe(false);
+  });
+});
+
+describe("lineItemDraftSchema — currency-in-text rule (estimate redesign, Session 18, spec §4 'No pricing in scope text')", () => {
+  function draftWithLine(overrides: { name?: string; description?: string }) {
+    return baseQuickDraft({
+      lineItems: [
+        {
+          name: "Interior demo",
+          description: "Full interior",
+          customerPrice: 500,
+          isCustom: false,
+          sortOrder: 0,
+          ...overrides,
+        },
+      ],
+    });
+  }
+
+  it("rejects a line name containing a dollar sign amount", () => {
+    const result = validateEstimateDraft(draftWithLine({ name: "Demo for $500" }));
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.errors.some((e) => e.includes("must not contain a currency amount"))).toBe(true);
+    }
+  });
+
+  it("rejects a line description containing a dollar sign amount", () => {
+    const result = validateEstimateDraft(draftWithLine({ description: "Quoted at $1,200 total" }));
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.errors.some((e) => e.includes("must not contain a currency amount"))).toBe(true);
+    }
+  });
+
+  it("rejects the '$ 12' spacing variant (space between $ and the digit)", () => {
+    const result = validateEstimateDraft(draftWithLine({ name: "Extra haul $ 12" }));
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects '12 dollars' written out", () => {
+    const result = validateEstimateDraft(draftWithLine({ name: "Add-on, 12 dollars" }));
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects '12.50 usd'", () => {
+    const result = validateEstimateDraft(draftWithLine({ description: "Materials 12.50 usd" }));
+    expect(result.success).toBe(false);
+  });
+
+  it("accepts clean scope text with no currency amount", () => {
+    const result = validateEstimateDraft(
+      draftWithLine({ name: "Interior demo", description: "Remove drywall and haul debris" }),
+    );
+    expect(result.success).toBe(true);
+  });
+
+  it("accepts a plain number that isn't a currency amount (e.g. a unit count)", () => {
+    const result = validateEstimateDraft(draftWithLine({ description: "12 windows removed" }));
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects a negative customerPrice on a line item", () => {
+    const draft = baseQuickDraft({
+      lineItems: [
+        { name: "Interior demo", customerPrice: -1, isCustom: false, sortOrder: 0 },
+      ],
+    });
+    const result = validateEstimateDraft(draft);
+    expect(result.success).toBe(false);
   });
 });
 
@@ -167,12 +274,6 @@ describe("validateEstimateDraft — HARD REQUIREMENT: negative-input rejection",
     ["jobSpecificCosts", { jobSpecificCosts: -1 }],
     ["markupPct", { markupPct: -1 }],
     ["quotedPrice", { quotedPrice: -1 }],
-    ["materialsCost", { materialsCost: -1 }],
-    ["rentalsCost", { rentalsCost: -1 }],
-    ["expectedDumpCost", { expectedDumpCost: -1 }],
-    ["subcontractorsCost", { subcontractorsCost: -1 }],
-    ["otherDirectCost", { otherDirectCost: -1 }],
-    ["expectedProcessingCost", { expectedProcessingCost: -1 }],
   ])("rejects negative header field: %s", (_label, overrides) => {
     const result = validateEstimateDraft(baseQuickDraft(overrides as Partial<EstimateDraft>));
     expect(result.success).toBe(false);
@@ -198,27 +299,6 @@ describe("validateEstimateDraft — HARD REQUIREMENT: negative-input rejection",
       }),
     );
     expect(empResult.success).toBe(false);
-  });
-
-  it.each([
-    ["laborHours", { laborHours: -1 }],
-    ["dumpCount (line)", { dumpCount: -1 }],
-    ["materialsCost", { materialsCost: -1 }],
-  ])("rejects negative line item field: %s", (_label, overrides) => {
-    const draft = baseQuickDraft({
-      lineItems: [
-        {
-          name: "Bad line",
-          laborHours: 1,
-          dumpCount: 1,
-          materialsCost: 1,
-          sortOrder: 0,
-          ...overrides,
-        },
-      ],
-    });
-    const result = validateEstimateDraft(draft);
-    expect(result.success).toBe(false);
   });
 });
 

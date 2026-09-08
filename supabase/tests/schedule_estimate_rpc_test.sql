@@ -224,9 +224,11 @@ select create_estimate_with_items_v2(
     'overhead', 230, 'profit', 315, 'cc_fee', 0, 'total_bid', 1000.00,
     'true_margin_pct', 31.5, 'created_by_name', 'Test Fixture'
   ),
+  -- customer_price set on both lines so they sum to total_bid (1000.00), satisfying the
+  -- estimate-redesign line-sum guard in create_estimate_with_items_v2 (migration 20260903120000).
   jsonb_build_array(
-    jsonb_build_object('name', 'Kitchen Demo', 'description', '', 'labor_hours', 4, 'dump_count', 0.5, 'materials_cost', 20, 'sort_order', 1),
-    jsonb_build_object('name', 'Garage Cleanout', 'description', '', 'labor_hours', 6, 'dump_count', 0.75, 'materials_cost', 30, 'sort_order', 2)
+    jsonb_build_object('name', 'Kitchen Demo', 'description', '', 'labor_hours', 4, 'dump_count', 0.5, 'materials_cost', 20, 'sort_order', 1, 'customer_price', 400.00),
+    jsonb_build_object('name', 'Garage Cleanout', 'description', '', 'labor_hours', 6, 'dump_count', 0.75, 'materials_cost', 30, 'sort_order', 2, 'customer_price', 600.00)
   ),
   jsonb_build_object(
     'productive_hours', 10, 'operational_labor_cost', 260, 'materials_cost', 50,

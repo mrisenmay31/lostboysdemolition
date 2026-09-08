@@ -17,15 +17,22 @@ export class ForecastOverrideError extends Error {
  * or delete path exists by design — a wrong override is corrected by
  * appending a newer one (map.ts's pickLaborForecastSource and the
  * per-category latest-wins loop both read newest-first). RLS on the
- * table has no policies; this service-role write happens ONLY behind
- * createForecastOverrideAction's requireActiveOwner() gate.
+ * table has no policies; this service-role write happens behind
+ * createForecastOverrideAction's dual-mode gate (see that action's doc
+ * comment) — owner auth when enabled, the estimator picker when dormant.
  *
- * `created_by` carries the authenticated owner's real auth.users id —
- * the first writer in the system to do so under the post-no-login model.
+ * `created_by` carries the authenticated owner's real auth.users id when
+ * owner auth is enabled — the first writer in the system to do so under
+ * the post-no-login model. It is `null` when the picker fallback
+ * supplies the actor (Estimate redesign, Session 18, 2026-09-08, plan
+ * task A1: `job_forecast_overrides.created_by` is nullable — verified
+ * 20260819151000 line 317, `created_by uuid references auth.users(id)`
+ * with no `not null`); `created_by_name` still carries the picked name
+ * either way, so attribution is never lost.
  */
 export async function createForecastOverride(
   input: ForecastOverrideInput,
-  actor: { authUserId: string; displayName: string },
+  actor: { authUserId: string | null; displayName: string },
 ): Promise<ForecastOverrideRow> {
   const supabase = createAdminClient();
   const row = {

@@ -98,13 +98,39 @@ vi.mock("@/lib/ghl/prefill", () => ({
   findContactMatches: findContactMatchesMock,
 }));
 
+// estimate redesign, Session 18, 2026-09-08, spec §3 "Drafts" (Task L3):
+// saveDraftAction/discardDraftAction and the draft-promotion leg of
+// createEstimateAction/newVersionAction go through @/lib/estimates/drafts
+// — mocked the same way @/lib/estimates/repo is above. wizard.ts's
+// parseWizardState is NOT mocked (it's pure, no "server-only" — see
+// wizard.ts's own module doc comment), so saveDraftAction's tests exercise
+// the real validation.
+const { upsertDraftMock, discardDraftMock, markDraftPromotedMock } = vi.hoisted(() => ({
+  upsertDraftMock: vi.fn(),
+  discardDraftMock: vi.fn(),
+  markDraftPromotedMock: vi.fn(),
+}));
+vi.mock("@/lib/estimates/drafts", () => ({
+  upsertDraft: upsertDraftMock,
+  discardDraft: discardDraftMock,
+  markDraftPromoted: markDraftPromotedMock,
+}));
+
+// Fix round 1 (adversarial review, 2026-09-08): hoisted (rather than an
+// inline vi.fn()) so saveDraftAction/discardDraftAction's tests can assert
+// revalidatePath was — or, on a gate-rejection path, was NOT — called.
+const { revalidatePathMock } = vi.hoisted(() => ({ revalidatePathMock: vi.fn() }));
 vi.mock("next/cache", () => ({
-  revalidatePath: vi.fn(),
+  revalidatePath: revalidatePathMock,
 }));
 
 async function importActions() {
   return import("../actions");
 }
+
+// Real (unmocked) import — wizard.ts is pure, so saveDraftAction's tests
+// below exercise the real parseWizardState against a real WizardState.
+const { initialWizardState } = await import("@/lib/estimates/wizard");
 
 beforeEach(() => {
   vi.resetModules();
@@ -117,6 +143,10 @@ beforeEach(() => {
   reverseEstimateAcceptanceMock.mockReset();
   linkEstimateIdentityMock.mockReset();
   findContactMatchesMock.mockReset();
+  upsertDraftMock.mockReset();
+  discardDraftMock.mockReset();
+  markDraftPromotedMock.mockReset();
+  revalidatePathMock.mockReset();
 });
 
 afterEach(() => {
@@ -270,5 +300,221 @@ describe("findContactMatchesAction — allowlist rejection (fix round F4/F6)", (
 
     expect(result).toEqual({ ok: true, contacts: [] });
     expect(findContactMatchesMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ============================================================
+// estimate redesign, Session 18, 2026-09-08, spec §3 "Drafts" (Task L3):
+// saveDraftAction, discardDraftAction, and the draft-promotion leg of
+// createEstimateAction/newVersionAction.
+// ============================================================
+
+const DRAFT_PAYLOAD = initialWizardState({ estimateDate: "2026-09-08", markupPct: 25 });
+
+function fakeDraftRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "draft-1",
+    created_by_name: "Dane",
+    job_name: null,
+    current_step: 1,
+    payload: DRAFT_PAYLOAD,
+    promoted_estimate_id: null,
+    discarded_at: null,
+    created_at: "2026-09-08T00:00:00Z",
+    updated_at: "2026-09-08T00:00:00Z",
+    ...overrides,
+  };
+}
+
+describe("saveDraftAction", () => {
+  it.each(INVALID_NAMES)("rejects estimatorName=%j without calling upsertDraft", async (name) => {
+    const { saveDraftAction } = await importActions();
+
+    const result = await saveDraftAction({ id: null, payload: DRAFT_PAYLOAD, step: 1 }, name);
+
+    expect(result).toEqual({ ok: false, error: "Pick who's estimating first." });
+    expect(upsertDraftMock).not.toHaveBeenCalled();
+    expect(revalidatePathMock).not.toHaveBeenCalled();
+  });
+
+  // Fix round 1 (adversarial review, 2026-09-08): a server action's
+  // declared parameter type is not enforced at runtime — `null` must
+  // yield {ok:false}, never an unhandled rejection from destructuring
+  // `input.payload`/`input.step` on a null value.
+  it("rejects a null input WITHOUT throwing, without calling upsertDraft", async () => {
+    const { saveDraftAction } = await importActions();
+
+    // @ts-expect-error — exercising the runtime guard against a value the
+    // declared type disallows but a real wire payload could still send.
+    const result = await saveDraftAction(null, "Dane");
+
+    expect(result).toEqual({ ok: false, error: "Draft is not valid." });
+    expect(upsertDraftMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects a payload parseWizardState can't parse, without calling upsertDraft", async () => {
+    const { saveDraftAction } = await importActions();
+
+    const result = await saveDraftAction({ id: null, payload: { not: "a wizard state" }, step: 1 }, "Dane");
+
+    expect(result).toEqual({ ok: false, error: "Draft is not valid." });
+    expect(upsertDraftMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects a step outside 1-4 with a fixed message (not echoing the input), without calling upsertDraft", async () => {
+    const { saveDraftAction } = await importActions();
+
+    const result = await saveDraftAction({ id: null, payload: DRAFT_PAYLOAD, step: 5 }, "Dane");
+
+    expect(result).toEqual({ ok: false, error: "Draft step must be 1–4." });
+    expect(upsertDraftMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects a non-integer step with the same fixed message, without calling upsertDraft", async () => {
+    const { saveDraftAction } = await importActions();
+
+    const result = await saveDraftAction({ id: null, payload: DRAFT_PAYLOAD, step: 1.5 }, "Dane");
+
+    expect(result).toEqual({ ok: false, error: "Draft step must be 1–4." });
+    expect(upsertDraftMock).not.toHaveBeenCalled();
+  });
+
+  it("happy path: calls upsertDraft with the parsed state, returns the trimmed draft shape, and revalidates /estimates", async () => {
+    upsertDraftMock.mockResolvedValue(fakeDraftRow({ id: "draft-1", current_step: 2, updated_at: "2026-09-08T00:01:00Z" }));
+    const { saveDraftAction } = await importActions();
+
+    const result = await saveDraftAction({ id: "draft-1", payload: DRAFT_PAYLOAD, step: 2 }, "Dane");
+
+    expect(result).toEqual({
+      ok: true,
+      draft: { id: "draft-1", updated_at: "2026-09-08T00:01:00Z", current_step: 2 },
+    });
+    expect(upsertDraftMock).toHaveBeenCalledWith(
+      { id: "draft-1", payload: DRAFT_PAYLOAD, step: 2 },
+      "Dane",
+    );
+    expect(revalidatePathMock).toHaveBeenCalledWith("/estimates");
+  });
+
+  it("surfaces a thrown error from upsertDraft as a friendly message", async () => {
+    upsertDraftMock.mockRejectedValue(new Error("upsert_estimate_draft failed: boom"));
+    const { saveDraftAction } = await importActions();
+
+    const result = await saveDraftAction({ id: null, payload: DRAFT_PAYLOAD, step: 1 }, "Dane");
+
+    expect(result).toEqual({ ok: false, error: "upsert_estimate_draft failed: boom" });
+  });
+});
+
+describe("discardDraftAction", () => {
+  it.each(INVALID_NAMES)("rejects estimatorName=%j without calling discardDraft", async (name) => {
+    const { discardDraftAction } = await importActions();
+
+    const result = await discardDraftAction(VALID_UUID, name);
+
+    expect(result).toEqual({ ok: false, error: "Pick who's estimating first." });
+    expect(discardDraftMock).not.toHaveBeenCalled();
+    expect(revalidatePathMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects a malformed id without calling discardDraft", async () => {
+    const { discardDraftAction } = await importActions();
+
+    const result = await discardDraftAction("not-a-uuid", "Dane");
+
+    expect(result).toEqual({ ok: false, error: "invalid draft id" });
+    expect(discardDraftMock).not.toHaveBeenCalled();
+    expect(revalidatePathMock).not.toHaveBeenCalled();
+  });
+
+  it("happy path: calls discardDraft, returns ok, and revalidates /estimates", async () => {
+    discardDraftMock.mockResolvedValue(fakeDraftRow({ discarded_at: "2026-09-08T01:00:00Z" }));
+    const { discardDraftAction } = await importActions();
+
+    const result = await discardDraftAction(VALID_UUID, "Dane");
+
+    expect(result).toEqual({ ok: true });
+    expect(discardDraftMock).toHaveBeenCalledWith(VALID_UUID, "Dane");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/estimates");
+  });
+
+  it("surfaces a thrown error from discardDraft as a friendly message", async () => {
+    discardDraftMock.mockRejectedValue(new Error("discard_estimate_draft failed: boom"));
+    const { discardDraftAction } = await importActions();
+
+    const result = await discardDraftAction(VALID_UUID, "Dane");
+
+    expect(result).toEqual({ ok: false, error: "discard_estimate_draft failed: boom" });
+  });
+});
+
+describe("createEstimateAction / newVersionAction — draft promotion marking (Task L3)", () => {
+  it("createEstimateAction calls markDraftPromoted with the draft id and the new estimate's id", async () => {
+    createEstimateMock.mockResolvedValue({ id: "est-1" });
+    markDraftPromotedMock.mockResolvedValue(fakeDraftRow({ promoted_estimate_id: "est-1" }));
+    const { createEstimateAction } = await importActions();
+
+    const result = await createEstimateAction({ some: "draft" }, "Dane", undefined, VALID_UUID);
+
+    expect(result).toEqual({ ok: true, estimate: { id: "est-1" } });
+    expect(markDraftPromotedMock).toHaveBeenCalledWith(VALID_UUID, "est-1");
+  });
+
+  it("createEstimateAction: a failed markDraftPromoted yields a draftWarning, not a failed result", async () => {
+    createEstimateMock.mockResolvedValue({ id: "est-1" });
+    markDraftPromotedMock.mockRejectedValue(new Error("mark_estimate_draft_promoted failed: boom"));
+    const { createEstimateAction } = await importActions();
+
+    const result = await createEstimateAction({ some: "draft" }, "Dane", undefined, VALID_UUID);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.estimate).toEqual({ id: "est-1" });
+      expect(result.draftWarning).toContain("boom");
+    }
+  });
+
+  it("createEstimateAction: no draftId means markDraftPromoted is never called", async () => {
+    createEstimateMock.mockResolvedValue({ id: "est-1" });
+    const { createEstimateAction } = await importActions();
+
+    const result = await createEstimateAction({ some: "draft" }, "Dane");
+
+    expect(result).toEqual({ ok: true, estimate: { id: "est-1" } });
+    expect(markDraftPromotedMock).not.toHaveBeenCalled();
+  });
+
+  it("newVersionAction calls markDraftPromoted with the draft id and the new estimate's id", async () => {
+    createNewVersionMock.mockResolvedValue({ id: "est-2" });
+    markDraftPromotedMock.mockResolvedValue(fakeDraftRow({ promoted_estimate_id: "est-2" }));
+    const { newVersionAction } = await importActions();
+
+    const result = await newVersionAction("parent-1", { some: "draft" }, "Dane", VALID_UUID);
+
+    expect(result).toEqual({ ok: true, estimate: { id: "est-2" } });
+    expect(markDraftPromotedMock).toHaveBeenCalledWith(VALID_UUID, "est-2");
+  });
+
+  it("newVersionAction: a failed markDraftPromoted yields a draftWarning, not a failed result", async () => {
+    createNewVersionMock.mockResolvedValue({ id: "est-2" });
+    markDraftPromotedMock.mockRejectedValue(new Error("boom"));
+    const { newVersionAction } = await importActions();
+
+    const result = await newVersionAction("parent-1", { some: "draft" }, "Dane", VALID_UUID);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.draftWarning).toBeDefined();
+    }
+  });
+
+  it("newVersionAction: no draftId means markDraftPromoted is never called", async () => {
+    createNewVersionMock.mockResolvedValue({ id: "est-2" });
+    const { newVersionAction } = await importActions();
+
+    const result = await newVersionAction("parent-1", { some: "draft" }, "Dane");
+
+    expect(result).toEqual({ ok: true, estimate: { id: "est-2" } });
+    expect(markDraftPromotedMock).not.toHaveBeenCalled();
   });
 });

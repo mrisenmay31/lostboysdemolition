@@ -60,14 +60,14 @@ export default async function RevenuePage({ params }: RevenuePageProps) {
   return (
     <div className="mx-auto flex w-full max-w-lg flex-col gap-6 p-4 pb-12">
       <header className="flex flex-col gap-1">
-        <Link href={`/jobs/${jobNumber}`} className="w-fit text-xs font-medium underline">
+        <Link href={`/jobs/${jobNumber}`} className="w-fit text-xs font-medium underline text-ink">
           ← {jobNumber}
         </Link>
-        <h1 className="text-xl font-semibold">Revenue — {jobNumber}</h1>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">{job.client_name ?? "—"}</p>
+        <h1 className="text-xl font-semibold text-ink">Revenue — {jobNumber}</h1>
+        <p className="text-sm text-muted">{job.client_name ?? "—"}</p>
       </header>
 
-      <p className="rounded-lg border border-zinc-300 p-3 text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
+      <p className="rounded-token border border-line bg-surface p-3 text-sm text-muted">
         Economic revenue = invoices − credits − refunds. <strong>Payments affect collection
         status, not job profit</strong> — they are recorded here but excluded from the
         profitability revenue. Approved-contract entries are informational; the budget&apos;s
@@ -78,21 +78,21 @@ export default async function RevenuePage({ params }: RevenuePageProps) {
       <RevenueEntryForm jobNumber={jobNumber} />
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
           Entries ({sortedEntries.length})
         </h2>
         {sortedEntries.length === 0 ? (
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">No revenue entries yet.</p>
+          <p className="text-sm text-muted">No revenue entries yet.</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {sortedEntries.map((entry) => (
               <li
                 key={entry.id}
-                className="flex items-center justify-between gap-2 rounded-lg border border-zinc-200 p-2 text-sm dark:border-zinc-800"
+                className="flex items-center justify-between gap-2 rounded-token border border-line-soft p-2 text-sm text-ink"
               >
                 <div className="flex flex-col gap-0.5">
                   <span className="font-medium">{formatStatusLabel(entry.entry_type)}</span>
-                  <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                  <span className="text-xs text-muted">
                     {formatDenver(entry.occurred_at)} · {entry.source_system}
                   </span>
                 </div>
