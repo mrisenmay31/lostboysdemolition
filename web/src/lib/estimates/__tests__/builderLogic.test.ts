@@ -1,69 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
   assignSortOrders,
-  deriveMode,
   isInvalidDecimalInput,
   parseNonNegativeDecimal,
   resolveReviseCostDefaults,
-  sumLineItems,
 } from "@/lib/estimates/builderLogic";
 import type { EstimateFinancialDetailsRow, LineItemDraft } from "@/lib/estimates/types";
 
 function item(overrides: Partial<LineItemDraft> = {}): LineItemDraft {
   return {
     name: "Item",
-    laborHours: 1,
-    dumpCount: 1,
-    materialsCost: 1,
+    customerPrice: 100,
+    isCustom: false,
     ...overrides,
   };
 }
-
-describe("deriveMode", () => {
-  it("total_hours with no line items -> quick", () => {
-    expect(deriveMode("total_hours", 0)).toBe("quick");
-  });
-
-  it("total_hours with line items -> itemized", () => {
-    expect(deriveMode("total_hours", 1)).toBe("itemized");
-    expect(deriveMode("total_hours", 5)).toBe("itemized");
-  });
-
-  it("days_employees is always quick, even if line items were somehow present", () => {
-    expect(deriveMode("days_employees", 0)).toBe("quick");
-    expect(deriveMode("days_employees", 3)).toBe("quick");
-  });
-});
-
-describe("sumLineItems", () => {
-  it("returns all-zero sums for an empty array", () => {
-    expect(sumLineItems([])).toEqual({ laborHours: 0, dumpCount: 0, materialsCost: 0 });
-  });
-
-  it("sums a single line item", () => {
-    expect(sumLineItems([item({ laborHours: 8, dumpCount: 1, materialsCost: 50 })])).toEqual({
-      laborHours: 8,
-      dumpCount: 1,
-      materialsCost: 50,
-    });
-  });
-
-  it("sums multiple line items, including fractional dump counts", () => {
-    const items = [
-      item({ laborHours: 8, dumpCount: 1, materialsCost: 50 }),
-      item({ laborHours: 4, dumpCount: 0.5, materialsCost: 75 }),
-      item({ laborHours: 2.5, dumpCount: 0.25, materialsCost: 0 }),
-    ];
-    expect(sumLineItems(items)).toEqual({ laborHours: 14.5, dumpCount: 1.75, materialsCost: 125 });
-  });
-
-  it("does not mutate the input array or its items", () => {
-    const items = [item({ laborHours: 3 })];
-    const snapshot = JSON.parse(JSON.stringify(items));
-    sumLineItems(items);
-    expect(items).toEqual(snapshot);
-  });
-});
 
 describe("parseNonNegativeDecimal — Task 11 review Finding 1", () => {
   it("empty string -> 0", () => {
@@ -181,7 +132,7 @@ describe("assignSortOrders — Task 11 review Finding 3", () => {
   });
 });
 
-describe("resolveReviseCostDefaults — fix round F5", () => {
+describe("resolveReviseCostDefaults — fix round F5 (renamed fields, estimate redesign Session 18)", () => {
   function financialDetails(
     overrides: Partial<EstimateFinancialDetailsRow> = {},
   ): Pick<
@@ -199,19 +150,19 @@ describe("resolveReviseCostDefaults — fix round F5", () => {
 
   it("with financialDetails present, maps each of the 4 category costs verbatim to its Raw string", () => {
     expect(resolveReviseCostDefaults(185, financialDetails())).toEqual({
-      materialsCostRaw: "100",
-      rentalsCostRaw: "50",
-      subcontractorsCostRaw: "25",
-      otherDirectCostRaw: "10",
+      materialsRaw: "100",
+      rentalsRaw: "50",
+      subcontractorsRaw: "25",
+      otherDirectRaw: "10",
     });
   });
 
-  it("LOCK (details-less legacy estimate): folds the whole job_specific_costs aggregate into otherDirectCostRaw, zeroing the other three", () => {
+  it("LOCK (details-less legacy estimate): folds the whole job_specific_costs aggregate into otherDirectRaw, zeroing the other three", () => {
     expect(resolveReviseCostDefaults(742.5, null)).toEqual({
-      materialsCostRaw: "0",
-      rentalsCostRaw: "0",
-      subcontractorsCostRaw: "0",
-      otherDirectCostRaw: "742.5",
+      materialsRaw: "0",
+      rentalsRaw: "0",
+      subcontractorsRaw: "0",
+      otherDirectRaw: "742.5",
     });
   });
 
@@ -219,19 +170,19 @@ describe("resolveReviseCostDefaults — fix round F5", () => {
     const jobSpecificCosts = 1234.56;
     const result = resolveReviseCostDefaults(jobSpecificCosts, null);
     const sum =
-      Number(result.materialsCostRaw) +
-      Number(result.rentalsCostRaw) +
-      Number(result.subcontractorsCostRaw) +
-      Number(result.otherDirectCostRaw);
+      Number(result.materialsRaw) +
+      Number(result.rentalsRaw) +
+      Number(result.subcontractorsRaw) +
+      Number(result.otherDirectRaw);
     expect(sum).toBe(jobSpecificCosts);
   });
 
   it("a details-less estimate with jobSpecificCosts = 0 still returns all-zero strings, not blank", () => {
     expect(resolveReviseCostDefaults(0, null)).toEqual({
-      materialsCostRaw: "0",
-      rentalsCostRaw: "0",
-      subcontractorsCostRaw: "0",
-      otherDirectCostRaw: "0",
+      materialsRaw: "0",
+      rentalsRaw: "0",
+      subcontractorsRaw: "0",
+      otherDirectRaw: "0",
     });
   });
 });

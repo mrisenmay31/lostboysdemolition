@@ -39,13 +39,23 @@ export interface EstimateActor {
 // Draft (UI input) shapes
 // ---------------------------------------------------------------
 
+// estimate redesign, Session 18, 2026-09-08, spec §3 Step 4 / §4 "Line
+// items become customer lines": a scope line no longer carries its own
+// hours/dumps/materials — the estimator prices it directly. laborHours/
+// dumpCount/materialsCost are REMOVED (they still exist as DB columns on
+// estimate_line_items, defaulted to 0 by map.ts, but are no longer part of
+// the UI-facing draft shape). `isCustom` replaces the old
+// scopeLibraryId-is-null convention as an explicit flag so a custom line
+// survives even if a matching scope_library row is later added.
 export interface LineItemDraft {
   scopeLibraryId?: string | null;
   name: string;
   description?: string;
-  laborHours: number;
-  dumpCount: number;
-  materialsCost: number;
+  /** What the customer sees for this line — always cent-valued. Line
+   *  prices are edited only before the first save (estimate_line_items is
+   *  immutable by trigger); a later correction is a new version. */
+  customerPrice: number;
+  isCustom: boolean;
   sortOrder?: number;
 }
 
@@ -61,52 +71,42 @@ export interface EstimateDraft {
   jobType?: JobType | null;
   estimateDate?: string | null; // ISO date (YYYY-MM-DD); DB defaults to current_date when omitted
   jobDetails?: string | null;
+  // estimate redesign, Session 18, 2026-09-08, spec §4 "Two new immutable
+  // estimate columns": Contractor-only business name (Step 2) and the
+  // customer's requested start date (Step 1), prefilled onto the schedule
+  // form by `requested_start_date` when the job is scheduled later.
+  clientBusinessName: string | null;
+  requestedStartDate: string | null;
   laborMethod: LaborMethod;
   totalJobHours?: number | null; // required when laborMethod === "total_hours"
   daysAtJob?: number | null; // required when laborMethod === "days_employees"
   numEmployees?: number | null; // required when laborMethod === "days_employees"
   dumpCount: number;
+  /** The "Other job costs" lump (spec §3 Step 3). When
+   *  `otherJobCostsBreakdown` is present, this MUST equal its four-category
+   *  sum (validate.ts enforces to the cent) — the breakdown is a UI
+   *  convenience over the same single number the pricing engine consumes
+   *  as `jobSpecificCosts`. */
   jobSpecificCosts: number;
   markupPct: number;
-  // ---------------------------------------------------------------
-  // Economic-plan category costs (Phase 1, v2 Task 2 / Session 2 lane 2d).
-  // These six feed computeEstimateEconomics() (web/src/lib/profitability/
-  // estimateEconomics.ts) via map.ts's mapDraftToEstimatePayload, which
-  // writes exactly one estimate_financial_details row in the same
-  // transaction as the estimate. They do NOT change customer quote math:
-  // materialsCost/rentalsCost/subcontractorsCost/otherDirectCost are the
-  // four components jobSpecificCosts above is derived from
-  // (jobSpecificCosts = roundToCent(materials + rentals + subcontractors +
-  // otherDirect) — see EstimateBuilder.tsx), and expectedDumpCost /
-  // expectedProcessingCost are REAL-COST estimates that sit alongside,
-  // never inside, the priced dump/CC-fee allowances (dumpFees/ccFee on
-  // EstimateOutputs) computeEstimate() already produces.
-  /** Real (not priced-in) cost of materials — one of the four
-   *  jobSpecificCosts components. */
-  materialsCost: number;
-  /** Real cost of equipment/rentals — one of the four jobSpecificCosts
-   *  components. */
-  rentalsCost: number;
-  /** Real EXPECTED dump cost (defaults to dumpCount * rates config's
-   *  estimatedDumpCostPerLoad in the builder). Deliberately NEVER folded
-   *  into jobSpecificCosts or computeEstimate()'s inputs — it exists only
-   *  to compute the dump risk-pricing allowance
-   *  (dumpPricingBasis - expectedDumpCost) inside
-   *  computeEstimateEconomics(). */
-  expectedDumpCost: number;
-  /** Real cost of subcontracted work — one of the four jobSpecificCosts
-   *  components. */
-  subcontractorsCost: number;
-  /** Real cost of any other direct job cost not covered by the other
-   *  three category fields — one of the four jobSpecificCosts
-   *  components. */
-  otherDirectCost: number;
-  /** Real EXPECTED card-processing cost (defaults to the live preview's
-   *  computed ccFee — see EstimateBuilder.tsx — since the priced CC-fee
-   *  rate and the actual processor rate are currently the same 3.5%, per
-   *  CLAUDE.md's Pricing Benchmarks). Never folded into jobSpecificCosts
-   *  or computeEstimate()'s inputs. */
-  expectedProcessingCost: number;
+  /** Optional "+ Break it down" disclosure (spec §3 Step 3). Null/absent
+   *  means the estimator entered the lump directly. */
+  otherJobCostsBreakdown?: {
+    materials: number;
+    rentals: number;
+    subcontractors: number;
+    otherDirect: number;
+  } | null;
+  // estimate redesign, Session 18, 2026-09-08, spec §4 "Economics": the six
+  // economic-plan category costs that used to be client inputs here are
+  // REMOVED — they are now derived server-side by wizard.ts's
+  // deriveEconomics() from jobSpecificCosts/otherJobCostsBreakdown plus the
+  // engine outputs (lump -> otherDirectCost; breakdown -> the four
+  // categories; expectedDumpCost = dumpCount * rates config's
+  // estimatedDumpCostPerLoad; expectedProcessingCost = the engine's ccFee),
+  // per the controller's ruling — an estimator no longer types real-cost
+  // expectations by hand. map.ts calls deriveEconomics() itself before
+  // building the financialDetails payload.
   // Almost always absent on creation — Dane sets these later via the
   // updateQuote action on an existing estimate. Included here because
   // map.ts's writer contract writes quoted_price/quote_override_reason on
@@ -161,6 +161,11 @@ export interface EstimateRow {
   job_type: JobType | null;
   estimate_date: string;
   job_details: string | null;
+  // estimate redesign, Session 18, 2026-09-08, spec §4 "Two new immutable
+  // estimate columns" — added to the enforce_estimate_immutability watched
+  // list alongside the other frozen-at-insert columns.
+  client_business_name: string | null;
+  requested_start_date: string | null;
   labor_method: LaborMethod;
   total_job_hours: number | null;
   days_at_job: number | null;
@@ -199,6 +204,11 @@ export interface EstimateLineItemRow {
   labor_hours: number;
   dump_count: number;
   materials_cost: number;
+  // estimate redesign, Session 18, 2026-09-08, spec §4 "Line items become
+  // customer lines" — the price the customer sees for this line, and
+  // whether it was typed as a custom line (vs. picked from scope_library).
+  customer_price: number;
+  is_custom: boolean;
   sort_order: number;
   created_at: string;
 }
