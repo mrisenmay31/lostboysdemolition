@@ -403,6 +403,37 @@ export async function updateQuote(
     );
   }
 
+  // Final fix wave (Session 20, 2026-09-08, final-review.md Important #1):
+  // once ANY line on this version carries a non-zero customer_price (every
+  // itemized-mode row created under the redesign's customer-line model —
+  // spec §4), an override here would desync the customer-facing document
+  // from the price the estimate claims: CustomerDocument.tsx and
+  // estimateDoc.ts's buildItems both render the STORED line prices, not
+  // quoted_price, so opportunity value/GHL doc total/Scope Notes would
+  // each show a different number than this RPC just set. A later
+  // correction to line prices is a new version (Revise), never a quote
+  // override on this one. Lineless (quick-mode) and legacy all-zero rows
+  // are unaffected — the override still means what it always did there.
+  // The detail page (estimates/[id]/page.tsx) hides the panel for the
+  // same condition; this is the server-side backstop for any caller that
+  // bypasses that UI (a stale tab, a direct action call).
+  const { data: lineItemsForGuard, error: lineItemsGuardError } = await admin
+    .from("estimate_line_items")
+    .select("customer_price")
+    .eq("estimate_id", id);
+
+  if (lineItemsGuardError) {
+    throw new Error(`updateQuote: line items query failed: ${lineItemsGuardError.message}`);
+  }
+  const hasPricedLines = (lineItemsForGuard ?? []).some(
+    (li) => Number((li as { customer_price: unknown }).customer_price) !== 0,
+  );
+  if (hasPricedLines) {
+    throw new EstimateValidationError([
+      "Line prices are fixed on this version — revise to change the price",
+    ]);
+  }
+
   // Quote-drift guard (review handoff #6, Phase 1 plan Session 2 lane 2d /
   // Session 1 review finding F15): update_estimate_quote (the untouched
   // legacy RPC) has no awareness of the commercial acceptance lifecycle —

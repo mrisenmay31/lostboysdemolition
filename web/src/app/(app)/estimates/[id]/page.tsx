@@ -88,6 +88,20 @@ export default async function EstimateDetailPage({
   // latest version" for every estimate in this schema. See
   // [id]/revise/page.tsx's matching comment.
   const canRevise = estimate.status !== "superseded";
+
+  // Final fix wave (Session 20, 2026-09-08, final-review.md Important #1):
+  // once ANY line on this version carries a non-zero customer_price
+  // (every itemized-mode row created under the redesign's customer-line
+  // model — spec §4), the customer document (CustomerDocument below,
+  // and the GHL estimate doc) renders the STORED line prices, not
+  // quoted_price. Letting QuoteOverridePanel set quoted_price here would
+  // desync opportunity value / the GHL doc total / Scope Notes from each
+  // other with no warning. repo.ts's updateQuote carries the matching
+  // server-side guard (defense in depth); this is the UI half. Lineless
+  // (quick-mode) and legacy all-zero rows are unaffected — the override
+  // still means what it always did for them.
+  const hasPricedLines = lineItems.some((li) => li.customer_price !== 0);
+
   const latestInChain = versionChain.reduce(
     (latest, v) => (v.version > latest.version ? v : latest),
     estimate,
@@ -173,12 +187,16 @@ export default async function EstimateDetailPage({
         </Banner>
       )}
 
-      <QuoteOverridePanel
-        estimateId={estimate.id}
-        totalBid={estimate.total_bid}
-        quotedPrice={estimate.quoted_price}
-        quoteOverrideReason={estimate.quote_override_reason}
-      />
+      {hasPricedLines ? (
+        <Banner tone="warning" title="Line prices are fixed on this version — use Revise to change the price." />
+      ) : (
+        <QuoteOverridePanel
+          estimateId={estimate.id}
+          totalBid={estimate.total_bid}
+          quotedPrice={estimate.quoted_price}
+          quoteOverrideReason={estimate.quote_override_reason}
+        />
+      )}
 
       {canRevise ? (
         <>

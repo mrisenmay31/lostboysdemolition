@@ -54,6 +54,7 @@ import {
   createNewVersion,
   getEstimate,
   listEstimates,
+  updateQuote,
 } from "../repo";
 import type { EstimateActor, EstimateDraft } from "../types";
 
@@ -493,5 +494,92 @@ describe("getEstimate — new columns + customer_price coercion", () => {
     expect(detail.lineItems[0].customer_price).toBe(2543.51);
     expect(typeof detail.lineItems[0].customer_price).toBe("number");
     expect(detail.lineItems[0].is_custom).toBe(false);
+  });
+});
+
+// ============================================================
+// updateQuote — priced-lines guard (final fix wave, Session 20,
+// 2026-09-08, final-review.md Important #1). Any line carrying a
+// non-zero customer_price means the customer document renders THAT
+// price, not quoted_price — an override here would desync the two, so
+// the guard must throw BEFORE the RPC (and before the acceptance-state
+// check reads anything else) whenever any line is priced, and must be a
+// no-op (RPC still called) for lineless/all-zero rows.
+// ============================================================
+
+describe("updateQuote — priced-lines guard", () => {
+  function mockUpdateQuoteChain(opts: {
+    existing?: { total_bid: number; estimate_number: number } | null;
+    lineItems?: { customer_price: number | string }[];
+    accepted?: boolean;
+  }) {
+    const {
+      existing = { total_bid: 1000, estimate_number: 1500 },
+      lineItems = [],
+      accepted = false,
+    } = opts;
+
+    fromMock.mockImplementation((table: string) => {
+      if (table === "estimates") {
+        return {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          single: vi.fn(() => Promise.resolve({ data: existing, error: null })),
+        };
+      }
+      if (table === "estimate_line_items") {
+        return {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn(() => Promise.resolve({ data: lineItems, error: null })),
+        };
+      }
+      if (table === "estimate_acceptance_state") {
+        return {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          maybeSingle: vi.fn(() => Promise.resolve({ data: { accepted }, error: null })),
+        };
+      }
+      throw new Error(`unexpected table ${table}`);
+    });
+  }
+
+  it("throws EstimateValidationError WITHOUT calling the RPC when any line has a non-zero customer_price", async () => {
+    mockUpdateQuoteChain({ lineItems: [{ customer_price: 500 }, { customer_price: 0 }] });
+
+    await expect(updateQuote("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", 900, "Rounded", USER)).rejects.toMatchObject({
+      name: "EstimateValidationError",
+      message: "Line prices are fixed on this version — revise to change the price",
+    });
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+
+  it("treats a numeric-string customer_price the same as a number (wire-format coercion)", async () => {
+    mockUpdateQuoteChain({ lineItems: [{ customer_price: "500.00" }] });
+
+    await expect(updateQuote("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", 900, "Rounded", USER)).rejects.toMatchObject({
+      name: "EstimateValidationError",
+    });
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+
+  it("proceeds to the RPC when every line is all-zero (legacy rows)", async () => {
+    mockUpdateQuoteChain({ lineItems: [{ customer_price: 0 }, { customer_price: 0 }] });
+    rpcMock.mockResolvedValue({ data: fakeCreatedRow({ quoted_price: 900 }), error: null });
+
+    const result = await updateQuote("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", 900, "Rounded", USER);
+
+    expect(rpcMock).toHaveBeenCalledTimes(1);
+    expect(result.quoted_price).toBe(900);
+  });
+
+  it("proceeds to the RPC when there are no line items at all (quick mode)", async () => {
+    mockUpdateQuoteChain({ lineItems: [] });
+    rpcMock.mockResolvedValue({ data: fakeCreatedRow({ quoted_price: 900 }), error: null });
+
+    const result = await updateQuote("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", 900, "Rounded", USER);
+
+    expect(rpcMock).toHaveBeenCalledTimes(1);
+    expect(result.quoted_price).toBe(900);
   });
 });
