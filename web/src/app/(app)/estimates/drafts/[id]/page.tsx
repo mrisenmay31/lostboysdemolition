@@ -6,6 +6,7 @@ import type { ScopeLibraryItem } from "@/lib/estimates/builderLogic";
 import { getDraftAny } from "@/lib/estimates/drafts";
 import { parseWizardState } from "@/lib/estimates/wizard";
 import { isValidEstimateId } from "@/lib/estimates/ids";
+import type { GhlFirstIdentity } from "../../actions";
 import { EstimateWizard } from "../../new/EstimateWizard";
 import { clampStep } from "../../new/_lib/stepQuery";
 import { DiscardDraftButton } from "./DiscardDraftButton";
@@ -124,6 +125,23 @@ export default async function ResumeDraftPage({
     jobTypeApplicability: (r.job_type_applicability as string[] | null) ?? [],
   }));
 
+  // W fix round 3 (task-W-review-2.md New Breakage): the draft PAYLOAD is
+  // now the source of truth for a GHL-first identity on resume — the same
+  // `ghlIdentity` prop `new/page.tsx` seeds from `?ghlOpportunityId=`, just
+  // sourced from `state.ghlIdentity` (wizard.ts) instead of a fresh GHL
+  // fetch. This is what makes the draft-route flip's real navigation
+  // (item 2) and a resume from the drafts list both keep the link — the
+  // flip URL itself never carries `?ghlOpportunityId=` and doesn't need to.
+  // `WizardState.ghlIdentity.ghlContactId` is optional (`?:`) while
+  // `GhlFirstIdentity.ghlContactId` is required-but-nullable; `?? null`
+  // bridges the two shapes.
+  const ghlIdentity: GhlFirstIdentity | null = state.ghlIdentity
+    ? {
+        ghlContactId: state.ghlIdentity.ghlContactId ?? null,
+        ghlOpportunityId: state.ghlIdentity.ghlOpportunityId,
+      }
+    : null;
+
   return (
     <EstimateWizard
       ratesConfig={ratesConfig}
@@ -138,6 +156,7 @@ export default async function ResumeDraftPage({
       // row's own `updated_at` means the remount shows "Saved · <time>"
       // immediately instead of blank until the next save.
       initialDraftSavedAt={row.updated_at}
+      ghlIdentity={ghlIdentity}
     />
   );
 }

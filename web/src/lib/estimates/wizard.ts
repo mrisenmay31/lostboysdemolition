@@ -119,6 +119,25 @@ export interface WizardState {
   /** Path B = internal record only, no proposal doc pushed (spec §3 Step 4
    *  "Record only" switch). */
   isPathB: boolean;
+
+  /**
+   * W fix round 3 (2026-09-08, review `task-W-review-2.md` New Breakage):
+   * the GHL-first identity captured on `/estimates/new?ghlOpportunityId=`
+   * (see `new/page.tsx`), now carried IN the serialisable draft payload —
+   * not just as a separate `EstimateWizard` prop. Round 2's real
+   * `router.replace` flip to `/estimates/drafts/<id>` (necessary to fix
+   * the round-1 remount bug) has no way to carry an arbitrary query param
+   * like `?ghlOpportunityId=` through a clean URL, and a draft resumed
+   * from the drafts LIST never had a URL carrying it in the first place —
+   * so identity has to travel with the DATA, the only thing both paths
+   * share. Optional (not every draft is GHL-first) and every sub-field
+   * tolerant of drift (`ghlContactId` may be absent — GHL contacts aren't
+   * guaranteed on every opportunity) since a stored draft is only as
+   * trustworthy as whatever wrote it; `parseWizardState` sanitizes garbage
+   * to `null` rather than failing the whole parse over one bad sub-field.
+   * `null`/absent means "no GHL identity to link" — the same meaning
+   * `undefined` carries on the `EstimateWizard.ghlIdentity` prop today. */
+  ghlIdentity?: { ghlContactId?: string | null; ghlOpportunityId: string } | null;
 }
 
 // ---------------------------------------------------------------
@@ -384,6 +403,7 @@ export function initialWizardState(defaults: { estimateDate: string; markupPct: 
     quoteReasonChip: null,
     quoteReasonText: "",
     isPathB: false,
+    ghlIdentity: null,
   };
 }
 
@@ -402,6 +422,41 @@ const wizardLineItemSchema = z.object({
   isCustom: z.boolean(),
   sortOrder: z.number().optional(),
 });
+
+/**
+ * W fix round 3 — `WizardState.ghlIdentity`'s tolerant sub-parse. Unlike
+ * every other field on `wizardStateSchema` (where one malformed field
+ * fails the WHOLE parse via `safeParse`, correctly — a garbled draft
+ * should fail closed), this field is deliberately looser: per the
+ * controller's ruling, a non-string/missing `ghlOpportunityId` collapses
+ * the WHOLE sub-object to `null` rather than rejecting the entire
+ * `WizardState`, and an absent key parses to `null` too (via
+ * `.default(null)` below, which substitutes before this preprocess ever
+ * runs). This is the one deliberately-tolerant corner of an otherwise
+ * strict schema: a stale/malformed GHL identity on an otherwise-valid
+ * draft should degrade to "no link to restore," not nuke the estimator's
+ * whole draft. `z.preprocess` sanitizes to `null`/a clean shape BEFORE
+ * validation — it never throws, matching the ruling's "never throws".
+ */
+const wizardGhlIdentitySchema = z
+  .preprocess((raw) => {
+    if (raw === null || raw === undefined) return null;
+    if (typeof raw !== "object") return null;
+    const obj = raw as Record<string, unknown>;
+    if (typeof obj.ghlOpportunityId !== "string") return null;
+    const contactId = obj.ghlContactId;
+    return {
+      ghlOpportunityId: obj.ghlOpportunityId,
+      ghlContactId: typeof contactId === "string" || contactId === null ? contactId : undefined,
+    };
+  }, z.union([
+    z.null(),
+    z.object({
+      ghlContactId: z.string().nullable().optional(),
+      ghlOpportunityId: z.string(),
+    }),
+  ]))
+  .default(null);
 
 const wizardStateSchema = z.object({
   schemaVersion: z.literal(1),
@@ -435,6 +490,7 @@ const wizardStateSchema = z.object({
   quoteReasonChip: z.string().nullable(),
   quoteReasonText: z.string(),
   isPathB: z.boolean(),
+  ghlIdentity: wizardGhlIdentitySchema,
 });
 
 /**

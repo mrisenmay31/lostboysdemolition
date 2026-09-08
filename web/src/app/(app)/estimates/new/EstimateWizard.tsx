@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { Button, Stepper } from "@/components/ui";
 import { useEstimator } from "@/app/(app)/EstimatorChip";
@@ -164,6 +164,18 @@ export function EstimateWizard({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<string[]>([]);
 
+  // W fix round 3, Minor B (task-W-review-2.md): the drafts route is
+  // `force-dynamic` (live rates + scope_library + the draft row), so the
+  // `router.replace` navigation below has a real, non-instant in-flight
+  // window — `pathname` (from `usePathname()`) doesn't update until that
+  // navigation COMMITS. A Back/Next tap during that window would otherwise
+  // dispatch a second `SET_STEP` and re-run this effect while `pathname`
+  // still reads `/estimates/new`, firing a SECOND `router.replace` (same
+  // destination, last-wins — benign, but sloppy). This ref makes the flip
+  // fire at most once per mount regardless of how many renders land in
+  // that window.
+  const flippedRef = useRef(false);
+
   // W fix round 2 (item 2): the ONE-TIME draft-route flip is a real
   // navigation (`router.replace`), never a fake URL-bar rewrite — see the
   // module doc comment for the full "why". It fires exactly once, the
@@ -178,7 +190,13 @@ export function EstimateWizard({
   // ordinary step-only `?step=` sync via `history.replaceState`, which
   // never talks to the router and so never causes a re-render.
   useEffect(() => {
-    if (canSaveDraft(mode) && reducerState.draftId && !pathname.startsWith("/estimates/drafts/")) {
+    if (
+      canSaveDraft(mode) &&
+      reducerState.draftId &&
+      !flippedRef.current &&
+      !pathname.startsWith("/estimates/drafts/")
+    ) {
+      flippedRef.current = true;
       router.replace(`/estimates/drafts/${reducerState.draftId}?step=${reducerState.step}`, {
         scroll: false,
       });
@@ -188,6 +206,14 @@ export function EstimateWizard({
     window.history.replaceState(null, "", `${pathname}${nextSearch}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reducerState.step, reducerState.draftId, mode]);
+
+  // W fix round 3, Minor A (task-W-review-2.md): this effect also fires on
+  // FIRST MOUNT (every `useEffect` does), which defeats the flip's own
+  // `{ scroll: false }` — the deliberately-accepted remount after the
+  // first draft save would otherwise jump to the top of the page anyway,
+  // exactly what `scroll: false` was meant to avoid. `hasScrolledRef`
+  // skips the very first run; every subsequent step change still scrolls.
+  const hasScrolledRef = useRef(false);
 
   // W fix round 2 (item 3 — M1 was ineffective): the mockup scrolls its
   // content pane to the top on every step change
@@ -200,6 +226,10 @@ export function EstimateWizard({
   // house convention of never assuming a global exists inside a `useEffect`
   // body.
   useEffect(() => {
+    if (!hasScrolledRef.current) {
+      hasScrolledRef.current = true;
+      return;
+    }
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0 });
     }
@@ -230,8 +260,18 @@ export function EstimateWizard({
     if (!estimator) return;
     dispatch({ type: "SET_SAVING", saving: true });
     try {
+      // W fix round 3 (task-W-review-2.md New Breakage): `reducerState.data`
+      // alone doesn't carry the GHL-first identity — that lives on
+      // `reducerState.ghlIdentity` (captured once at construction, see its
+      // own doc comment on `WizardReducerState`). Merge it into the saved
+      // payload so `WizardState.ghlIdentity` (wizard.ts) round-trips
+      // through a draft save/resume — without this, the draft-route flip's
+      // real navigation (item 2 of round 2) remounts the wizard with
+      // `ghlIdentity: null` and a GHL-first estimate saves unlinked with
+      // no warning.
+      const payload: WizardState = { ...reducerState.data, ghlIdentity: reducerState.ghlIdentity };
       const result = await saveDraftAction(
-        { id: reducerState.draftId, payload: reducerState.data, step: reducerState.step },
+        { id: reducerState.draftId, payload, step: reducerState.step },
         estimator,
       );
       if (!result.ok) {
@@ -312,15 +352,27 @@ export function EstimateWizard({
     setSavedResult(null);
     setSaveError(null);
     setFieldErrors([]);
-    // W fix round 2: no URL-path bookkeeping needed here any more. Per
-    // the module doc comment's "accepted consequence", `handleNewEstimate`
-    // is only ever reachable via a `SuccessScreen` rendered from a
-    // SUCCESSFUL full save that did NOT get redirected away by
-    // `drafts/[id]/page.tsx`'s promoted-draft leg — which means the
-    // browser is already on the bare `/estimates/new` path whenever this
-    // runs (a full save on the drafts route redirects to the estimate
-    // detail page instead, unmounting this component before "New
-    // estimate" could ever be clicked).
+    // W fix round 3, Minor C (task-W-review-2.md): round 2's own comment
+    // here ("the browser is already on the bare /estimates/new path
+    // whenever this runs") OVERSTATED the accepted consequence — that
+    // holds only when `markDraftPromotedBestEffort` SUCCEEDS.
+    // `drafts/[id]/page.tsx`'s redirect leg fires off `promoted_estimate_id`,
+    // which that best-effort call sets; if it instead FAILS (logged as a
+    // `draftWarning`, never thrown), `promoted_estimate_id` stays null, the
+    // drafts page re-renders WITHOUT redirecting, and THIS SAME component
+    // instance renders `SuccessScreen` while still sitting on
+    // `/estimates/drafts/<old-draft-id>`. Without this branch, "New
+    // estimate" would reset the wizard's DATA but leave the URL on the OLD
+    // draft's path — the flip effect above never re-fires (pathname
+    // already starts with `/estimates/drafts/`), so the next "Save as
+    // draft" would silently create a NEW draft while the address bar keeps
+    // showing the OLD one, and a reload would resume the wrong draft.
+    // `flippedRef` is reset too, so a LATER "Save as draft" in this same
+    // continuing session can flip again once its own new draftId lands.
+    if (pathname.startsWith("/estimates/drafts/")) {
+      flippedRef.current = false;
+      router.replace("/estimates/new");
+    }
     dispatch({
       type: "RESET",
       data: initialWizardState({

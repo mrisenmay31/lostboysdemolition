@@ -560,6 +560,52 @@ describe("parseWizardState", () => {
     const state = initialWizardState({ estimateDate: "2026-09-08", markupPct: 25 });
     expect(parseWizardState({ ...state, schemaVersion: 2 })).toBeNull();
   });
+
+  // W fix round 3 (task-W-review-2.md New Breakage): ghlIdentity must
+  // travel with the draft payload so a resumed/remounted draft can still
+  // link to GHL — round-trips a real identity, coerces garbage to null
+  // (WITHOUT failing the whole parse), and defaults absent to null.
+  describe("ghlIdentity", () => {
+    it("round-trips a valid identity", () => {
+      const state = baseState({
+        ghlIdentity: { ghlContactId: "contact-1", ghlOpportunityId: "opp-1" },
+      });
+      const roundTripped = parseWizardState(JSON.parse(JSON.stringify(state)));
+      expect(roundTripped?.ghlIdentity).toEqual({ ghlContactId: "contact-1", ghlOpportunityId: "opp-1" });
+    });
+
+    it("round-trips a valid identity with no ghlContactId", () => {
+      const state = baseState({ ghlIdentity: { ghlOpportunityId: "opp-1" } });
+      const roundTripped = parseWizardState(JSON.parse(JSON.stringify(state)));
+      expect(roundTripped?.ghlIdentity).toEqual({ ghlOpportunityId: "opp-1" });
+    });
+
+    it("coerces garbage to null without failing the whole parse", () => {
+      const state = baseState();
+      // missing ghlOpportunityId
+      expect(parseWizardState({ ...state, ghlIdentity: { ghlContactId: "c1" } })?.ghlIdentity).toBeNull();
+      // ghlOpportunityId is the wrong type
+      expect(
+        parseWizardState({ ...state, ghlIdentity: { ghlOpportunityId: 42 } })?.ghlIdentity,
+      ).toBeNull();
+      // not an object at all
+      expect(parseWizardState({ ...state, ghlIdentity: "opp-1" })?.ghlIdentity).toBeNull();
+      expect(parseWizardState({ ...state, ghlIdentity: 42 })?.ghlIdentity).toBeNull();
+      // the rest of the state still parses successfully in every case
+      expect(parseWizardState({ ...state, ghlIdentity: "opp-1" })).not.toBeNull();
+    });
+
+    it("defaults to null when absent", () => {
+      const state = baseState();
+      const { ghlIdentity: _omit, ...withoutIdentity } = state;
+      expect(parseWizardState(JSON.parse(JSON.stringify(withoutIdentity)))?.ghlIdentity).toBeNull();
+    });
+
+    it("defaults to null when explicitly null", () => {
+      const state = baseState({ ghlIdentity: null });
+      expect(parseWizardState(JSON.parse(JSON.stringify(state)))?.ghlIdentity).toBeNull();
+    });
+  });
 });
 
 // ---------------------------------------------------------------
