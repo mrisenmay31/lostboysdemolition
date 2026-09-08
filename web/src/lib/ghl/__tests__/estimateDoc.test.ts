@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import {
-  allocateAmounts,
   buildEstimateDocPayload,
   createEstimateDoc,
   deleteEstimateDoc,
@@ -18,6 +17,13 @@ import {
   type EstimateLineItemForDoc,
   type EstimateDocContact,
 } from "@/lib/ghl/estimateDoc";
+// allocateAmounts lives in ./allocation, not ./estimateDoc — estimate
+// redesign, Session 18, 2026-09-08, spec §4 "GHL document and Scope Notes
+// use the stored customer_price": the doc no longer allocates, so its old
+// re-export of allocateAmounts was removed. allocation.ts's own pure-math
+// tests (kept as the spec of the algorithm — see its header note) now
+// import from there directly.
+import { allocateAmounts } from "@/lib/ghl/allocation";
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status });
@@ -30,11 +36,19 @@ function makeEstimate(overrides: Partial<EstimateForDoc> = {}): EstimateForDoc {
     version: 1,
     quoted_price: null,
     total_bid: 2543.51,
-    labor_rate: 26,
-    dump_rate: 300,
     estimate_date: "2026-08-14",
     job_name: "Jorge's Interior",
     job_address: "123 Main St, Salt Lake City, UT",
+    ...overrides,
+  };
+}
+
+function makeLineItem(overrides: Partial<EstimateLineItemForDoc> = {}): EstimateLineItemForDoc {
+  return {
+    name: "Kitchen Demo",
+    sort_order: 0,
+    customer_price: 0,
+    is_custom: false,
     ...overrides,
   };
 }
@@ -167,13 +181,21 @@ describe("allocateAmounts — pure allocation", () => {
   });
 });
 
-describe("buildEstimateDocPayload — allocation via full builder", () => {
-  it("allocates line item amounts proportional to direct cost, sorted by sort_order, summing exactly", () => {
+describe("buildEstimateDocPayload — line item amounts (stored customer_price)", () => {
+  // Estimate redesign, Session 18, 2026-09-08, spec §4: line item amounts
+  // are now the stored `estimate_line_items.customer_price` directly — no
+  // proportional allocation. The DB's create-v2 line-sum guard already
+  // enforces sum(customer_price) === coalesce(quoted_price, total_bid)
+  // before a row can exist, so this builder just passes the stored prices
+  // through; the "doc total equals the line sum" invariant below is a test
+  // assertion of that contract, not a runtime check this module performs.
+
+  it("renders each line's amount as its own stored customer_price, sorted by sort_order", () => {
     const estimate = makeEstimate({ quoted_price: null, total_bid: 100.01 });
     const lineItems: EstimateLineItemForDoc[] = [
-      { name: "Kitchen Demo", sort_order: 2, labor_hours: 4, dump_count: 0, materials_cost: 0 },
-      { name: "Bathroom Demo", sort_order: 1, labor_hours: 2, dump_count: 0, materials_cost: 0 },
-      { name: "Haul Away", sort_order: 3, labor_hours: 0, dump_count: 0.5, materials_cost: 0 },
+      makeLineItem({ name: "Kitchen Demo", sort_order: 2, customer_price: 33.34 }),
+      makeLineItem({ name: "Bathroom Demo", sort_order: 1, customer_price: 33.33 }),
+      makeLineItem({ name: "Haul Away", sort_order: 3, customer_price: 33.34 }),
     ];
     const contact = makeContact();
 
@@ -182,55 +204,29 @@ describe("buildEstimateDocPayload — allocation via full builder", () => {
     expect(payload.items).toHaveLength(3);
     // sorted by sort_order: Bathroom(1), Kitchen(2), Haul Away(3)
     expect(payload.items.map((i) => i.name)).toEqual(["Bathroom Demo", "Kitchen Demo", "Haul Away"]);
+    expect(payload.items.map((i) => i.amount)).toEqual([33.33, 33.34, 33.34]);
+  });
+
+  it("doc total equals the line sum for an odd-cents 3-line fixture", () => {
+    const lineItems: EstimateLineItemForDoc[] = [
+      makeLineItem({ name: "A", sort_order: 1, customer_price: 33.34 }),
+      makeLineItem({ name: "B", sort_order: 2, customer_price: 33.33 }),
+      makeLineItem({ name: "C", sort_order: 3, customer_price: 33.34 }),
+    ];
+    const estimate = makeEstimate({ quoted_price: 100.01, total_bid: 100.01 });
+    const payload = buildEstimateDocPayload(estimate, lineItems, makeContact());
 
     const sum = payload.items.reduce((a, b) => a + b.amount, 0);
     expect(Math.round(sum * 100) / 100).toBe(100.01);
+    expect(Math.round(sum * 100) / 100).toBe(estimate.quoted_price);
   });
 
-  it("ties among equal-weight lines are broken by ascending sort_order (Hamilton tie-break), never negative", () => {
-    const estimate = makeEstimate({ quoted_price: 10 });
-    // Equal weights (same direct cost) so the split is as even as possible.
+  it("a zero-priced customer line renders at exactly $0 (real data — see CLAUDE.md)", () => {
+    const estimate = makeEstimate({ quoted_price: 107 });
     const lineItems: EstimateLineItemForDoc[] = [
-      { name: "A", sort_order: 3, labor_hours: 1, dump_count: 0, materials_cost: 0 },
-      { name: "B", sort_order: 1, labor_hours: 1, dump_count: 0, materials_cost: 0 },
-      { name: "C", sort_order: 2, labor_hours: 1, dump_count: 0, materials_cost: 0 },
-    ];
-    const payload = buildEstimateDocPayload(estimate, lineItems, makeContact());
-
-    // sorted order: B(1), C(2), A(3) — all three tie on fractional
-    // remainder, so B (lowest sort_order / index 0 post-sort) wins the
-    // leftover cent under the largest-remainder tie-break.
-    const sorted = payload.items;
-    expect(sorted.map((i) => i.name)).toEqual(["B", "C", "A"]);
-    const [b, c, a] = sorted.map((i) => i.amount);
-    expect(b).toBe(3.34);
-    expect(c).toBe(3.33);
-    expect(a).toBe(3.33);
-    expect(sorted.every((i) => i.amount >= 0)).toBe(true);
-    expect(sorted.reduce((sum, i) => sum + i.amount, 0)).toBeCloseTo(10, 10);
-  });
-
-  it("equal split when all line items have zero direct cost", () => {
-    const estimate = makeEstimate({ quoted_price: 30 });
-    const lineItems: EstimateLineItemForDoc[] = [
-      { name: "A", sort_order: 1, labor_hours: 0, dump_count: 0, materials_cost: 0 },
-      { name: "B", sort_order: 2, labor_hours: 0, dump_count: 0, materials_cost: 0 },
-      { name: "C", sort_order: 3, labor_hours: 0, dump_count: 0, materials_cost: 0 },
-    ];
-    const payload = buildEstimateDocPayload(estimate, lineItems, makeContact());
-    expect(payload.items.map((i) => i.amount)).toEqual([10, 10, 10]);
-  });
-
-  it("REGRESSION: a zero-direct-cost line sorted LAST, with nonzero-weight lines ahead of it, never goes negative", () => {
-    // The exact shape of the review finding: two priced lines and one
-    // $0-direct-cost line pinned to the highest sort_order. Under the
-    // superseded last-line-absorbs algorithm this $0 line would have
-    // absorbed the OTHER lines' positive rounding drift and gone negative.
-    const estimate = makeEstimate({ quoted_price: 107, labor_rate: 26, dump_rate: 300 });
-    const lineItems: EstimateLineItemForDoc[] = [
-      { name: "Kitchen Demo", sort_order: 1, labor_hours: 1, dump_count: 0, materials_cost: 0 },
-      { name: "Bathroom Demo", sort_order: 2, labor_hours: 1, dump_count: 0, materials_cost: 0 },
-      { name: "Haul Away (real $0 line — see CLAUDE.md)", sort_order: 3, labor_hours: 0, dump_count: 0, materials_cost: 0 },
+      makeLineItem({ name: "Kitchen Demo", sort_order: 1, customer_price: 53.5 }),
+      makeLineItem({ name: "Bathroom Demo", sort_order: 2, customer_price: 53.5 }),
+      makeLineItem({ name: "Haul Away (real $0 line — see CLAUDE.md)", sort_order: 3, customer_price: 0 }),
     ];
     const payload = buildEstimateDocPayload(estimate, lineItems, makeContact());
 
@@ -239,17 +235,37 @@ describe("buildEstimateDocPayload — allocation via full builder", () => {
       "Bathroom Demo",
       "Haul Away (real $0 line — see CLAUDE.md)",
     ]);
-    expect(payload.items.every((i) => i.amount >= 0)).toBe(true);
     expect(payload.items[2].amount).toBe(0);
-    const sum = payload.items.reduce((s, i) => s + i.amount, 0);
-    expect(Math.round(sum * 100) / 100).toBe(107);
   });
 
-  it("falls back to a single 'Demolition Services' line when there are no line items", () => {
+  it("renders a custom line (is_custom: true) exactly like a library line", () => {
+    const estimate = makeEstimate({ quoted_price: 250 });
+    const lineItems: EstimateLineItemForDoc[] = [
+      makeLineItem({ name: "Library Item", sort_order: 1, customer_price: 150, is_custom: false }),
+      makeLineItem({ name: "Custom Deck Tear-Out", sort_order: 2, customer_price: 100, is_custom: true }),
+    ];
+    const payload = buildEstimateDocPayload(estimate, lineItems, makeContact());
+
+    expect(payload.items).toEqual([
+      { name: "Library Item", description: "", qty: 1, amount: 150, currency: "USD", type: "one_time" },
+      { name: "Custom Deck Tear-Out", description: "", qty: 1, amount: 100, currency: "USD", type: "one_time" },
+    ]);
+  });
+
+  it("renders a line's description verbatim", () => {
+    const estimate = makeEstimate({ quoted_price: 100 });
+    const lineItems: EstimateLineItemForDoc[] = [
+      makeLineItem({ name: "Kitchen Demo", description: "Full gut, cabinets + flooring", customer_price: 100 }),
+    ];
+    const payload = buildEstimateDocPayload(estimate, lineItems, makeContact());
+    expect(payload.items[0].description).toBe("Full gut, cabinets + flooring");
+  });
+
+  it("falls back to a single 'Demolition services' line when there are no line items", () => {
     const estimate = makeEstimate({ quoted_price: 500 });
     const payload = buildEstimateDocPayload(estimate, [], makeContact());
     expect(payload.items).toEqual([
-      { name: "Demolition Services", description: "", qty: 1, amount: 500, currency: "USD", type: "one_time" },
+      { name: "Demolition services", description: "", qty: 1, amount: 500, currency: "USD", type: "one_time" },
     ]);
   });
 
