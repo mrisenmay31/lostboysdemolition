@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
+import { useEstimator } from "@/app/(app)/EstimatorChip";
 import { CATEGORY_LABELS } from "@/lib/jobs/map";
 import type { ForecastOverrideRow } from "@/lib/jobs/map";
 import { COST_CATEGORIES, type CostCategory } from "@/lib/profitability/types";
@@ -15,12 +16,19 @@ import {
 //
 // Client component. Collapsed-by-default <details> disclosure on the job
 // detail page (see page.tsx's Session-14 note on the locked section
-// order). UNLIKE CostEntryForm.tsx / CancelJobPanel.tsx, this does NOT
-// gate on useEstimator() — createForecastOverrideAction's gate is the
-// authenticated owner session (Task 8a's requireActiveOwner()), so an
-// unauthenticated/non-owner submit simply comes back `ok:false` with a
-// friendly error from the action itself; there is no client-side owner
-// signal to check before that.
+// order).
+//
+// UPDATED (Estimate redesign, Session 18, 2026-09-08, plan task A1):
+// owner auth is now dormant by default, and createForecastOverrideAction
+// is dual-mode — when disabled it falls back to the SAME estimator-picker
+// gate every other form in this app uses. So this panel now DOES gate on
+// useEstimator(), same as CostEntryForm.tsx / CancelJobPanel.tsx: no pick
+// shows the same hint those forms use and disables submit, and the
+// picked name is passed through as the action's second argument.
+// (When owner auth is re-enabled later, the action's own
+// requireActiveOwner() gate wins regardless of what's passed here — see
+// that action's doc comment — so this client-side check stays correct in
+// both modes without needing to know which one is live.)
 //
 // Two override kinds share one form: "labor" patches the
 // remainingWorkdays × expectedCrewSize × hoursPerDay product the labor
@@ -166,6 +174,7 @@ const EMPTY_FORM: OverrideFormStrings = {
 };
 
 export function ForecastOverridePanel({ jobNumber, current, overrides }: ForecastOverridePanelProps) {
+  const { estimator } = useEstimator();
   const [mode, setMode] = useState<OverrideMode>("labor");
   const [form, setForm] = useState<OverrideFormStrings>(EMPTY_FORM);
   const [pending, startTransition] = useTransition();
@@ -188,6 +197,11 @@ export function ForecastOverridePanel({ jobNumber, current, overrides }: Forecas
     setError(null);
     setFieldErrors([]);
 
+    if (!estimator) {
+      setError("Pick who's estimating first — tap a name up top.");
+      return;
+    }
+
     if (!form.reason.trim()) {
       setError("A reason is required.");
       return;
@@ -196,7 +210,7 @@ export function ForecastOverridePanel({ jobNumber, current, overrides }: Forecas
     const input = buildOverrideSubmission(mode, jobNumber, form);
 
     startTransition(async () => {
-      const result = await createForecastOverrideAction(input);
+      const result = await createForecastOverrideAction(input, estimator);
       if (!result.ok) {
         setError(result.error);
         setFieldErrors(result.fieldErrors ?? []);
@@ -332,11 +346,17 @@ export function ForecastOverridePanel({ jobNumber, current, overrides }: Forecas
 
           <button
             type="submit"
-            disabled={pending}
+            disabled={pending || !estimator}
             className="h-11 w-full rounded-lg bg-zinc-900 text-sm font-semibold text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
           >
             {pending ? "Saving…" : "Save override"}
           </button>
+
+          {!estimator ? (
+            <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              Pick who's estimating first — tap a name up top.
+            </p>
+          ) : null}
 
           {error ? (
             <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">

@@ -29,6 +29,7 @@ import type { LedgerErrorCode } from "@/lib/ledger/types";
 import { createCostEntry, correctCostEntry, createRevenueEntry } from "@/lib/ledger/repo";
 import type { JobCostEntryRow, JobRevenueEntryRow } from "@/lib/jobs/map";
 import { requireActiveOwner, OwnerAuthError } from "@/lib/workforce/profile";
+import { isOwnerAuthEnabled } from "@/lib/workforce/authMode";
 import { validateForecastOverrideInput } from "@/lib/forecasts/validate";
 import { createForecastOverride, ForecastOverrideError } from "@/lib/forecasts/repo";
 import { getJobHealthDetail } from "@/lib/jobs/healthRepo";
@@ -381,31 +382,54 @@ export type ForecastOverrideActionResult =
 
 /**
  * v2 Task 9: append an owner forecast override and report the health
- * delta. UNLIKE every other action in this file, the gate is the
+ * delta. UNLIKE every other action in this file, the gate WAS the
  * AUTHENTICATED OWNER SESSION (Task 8a), not the estimator picker —
- * forecast overrides are Dane/Matt-only by contract, and this is the
- * first action written after real auth exists. The before/after
+ * forecast overrides are Dane/Matt-only by contract, and this was the
+ * first action written after real auth existed. The before/after
  * getJobHealthDetail reads are how "immediate recalculation" surfaces:
  * the second read recomputes with the new override and (via healthRepo's
  * watermark) persists a fresh job_forecast_snapshots row.
+ *
+ * DUAL-MODE (Estimate redesign, Session 18, 2026-09-08, plan task A1):
+ * owner auth is dormant by default (`isOwnerAuthEnabled()` false — the
+ * ruled state). When ENABLED, this is byte-for-byte the Task 8a gate
+ * above — `requireActiveOwner()`, actor's real `authUserId`. When
+ * DISABLED, this action falls back to the SAME estimator-picker gate
+ * every other action in this file uses: `estimatorName` is re-validated
+ * against the fixed 3-name allowlist, and the resulting actor carries
+ * `authUserId: null` (the column is nullable — see forecasts/repo.ts's
+ * doc comment) with `displayName` set to the picked name. This is the
+ * one place in the file where the second parameter is OPTIONAL — every
+ * other action always receives a picker name from the client; this one
+ * only needs it in disabled mode, so `estimatorName` is only read when
+ * `requireActiveOwner()` is skipped.
  */
 export async function createForecastOverrideAction(
   input: unknown,
+  estimatorName?: string,
 ): Promise<ForecastOverrideActionResult> {
-  let actor;
-  try {
-    actor = await requireActiveOwner();
-  } catch (e) {
-    if (e instanceof OwnerAuthError) {
-      return {
-        ok: false,
-        error:
-          e.code === "unauthenticated"
-            ? "Sign in as an owner to override forecasts."
-            : "Your account is not an active owner.",
-      };
+  let actor: { authUserId: string | null; displayName: string };
+  if (isOwnerAuthEnabled()) {
+    try {
+      const owner = await requireActiveOwner();
+      actor = { authUserId: owner.authUserId, displayName: owner.displayName };
+    } catch (e) {
+      if (e instanceof OwnerAuthError) {
+        return {
+          ok: false,
+          error:
+            e.code === "unauthenticated"
+              ? "Sign in as an owner to override forecasts."
+              : "Your account is not an active owner.",
+        };
+      }
+      throw e;
     }
-    throw e;
+  } else {
+    if (!isEstimatorName(estimatorName)) {
+      return { ok: false, error: "Pick who's estimating first." };
+    }
+    actor = { authUserId: null, displayName: estimatorName };
   }
 
   const validated = validateForecastOverrideInput(input);

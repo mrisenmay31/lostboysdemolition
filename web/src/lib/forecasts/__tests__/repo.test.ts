@@ -157,4 +157,36 @@ describe("createForecastOverride", () => {
       message: "new row violates check constraint",
     });
   });
+
+  // Estimate redesign, Session 18, 2026-09-08 (plan task A1): owner auth
+  // is dormant by default, so createForecastOverrideAction's picker
+  // fallback passes `authUserId: null` — the column is nullable
+  // (verified 20260819151000 line 317), and this proves the null makes
+  // it into the insert row unchanged while created_by_name still carries
+  // attribution.
+  it("writes created_by: null when the actor has no auth id (owner-auth-dormant picker fallback)", async () => {
+    singleMock.mockResolvedValue({
+      data: {
+        id: "55555555-5555-5555-5555-555555555555",
+        job_number: "JOB-1108",
+        category: null,
+        remaining_workdays: 3,
+        expected_crew_size: 4,
+        hours_per_day: 8,
+        expected_remaining_cost: null,
+        reason: LABOR_INPUT.reason,
+        created_by_name: "Dane",
+        created_at: "2026-09-08T00:00:00.000Z",
+      },
+      error: null,
+    });
+
+    await createForecastOverride(LABOR_INPUT, { authUserId: null, displayName: "Dane" });
+
+    const row = insertMock.mock.calls[0][0];
+    expect(row).toMatchObject({
+      created_by: null,
+      created_by_name: "Dane",
+    });
+  });
 });
