@@ -1,23 +1,32 @@
 "use client";
 
+// UNREFERENCED since 2026-09-08 (estimate redesign, Session 18) — kept
+// pending Matt's per-item deletion OK. This component (the pre-redesign
+// single-screen builder) has been replaced by the four-step wizard under
+// `estimates/new/` (`EstimateWizard.tsx` + `_steps/*` + `_components/*`);
+// `new/page.tsx` and `[id]/revise/page.tsx` no longer import it, so
+// nothing in the app renders this file any more.
+//
+// Two of `@/lib/estimates/builderLogic.ts`'s exports this file used
+// (`deriveMode`, `sumLineItems`) were REMOVED by the redesign — their only
+// caller was this component, confirmed by repo-wide grep before removal
+// (see `task-L12-report.md`). Rather than resurrect them in the shared,
+// still-live `builderLogic.ts` for a component nothing calls, the smallest
+// fix that keeps this file type-checking is: (1) a local
+// `LegacyLineItemDraft` type mirroring the pre-redesign `LineItemDraft`
+// shape (hours/dumps/materials-priced lines, not customer-priced ones),
+// replacing every reference to the current `LineItemDraft`/`EstimateDraft`
+// in THIS file only, and (2) local copies of `deriveMode`/`sumLineItems`/
+// `legacyAssignSortOrders`, unexported, doing exactly what the removed
+// `builderLogic.ts` functions did. No behavior change — this dead code
+// still "works" exactly as it did before the redesign, it just no longer
+// shares type definitions with the live data layer.
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { computeEstimate, roundToCent, type EstimateInputs, type LaborMethod } from "@/lib/pricing";
 import type { RatesConfig } from "@/lib/rates";
-import type {
-  ClientType,
-  EstimateDraft,
-  EstimateRow,
-  JobType,
-  LineItemDraft,
-} from "@/lib/estimates/types";
-import {
-  assignSortOrders,
-  deriveMode,
-  parseNonNegativeDecimal,
-  sumLineItems,
-  type ScopeLibraryItem,
-} from "@/lib/estimates/builderLogic";
+import type { ClientType, EstimateRow, JobType } from "@/lib/estimates/types";
+import { parseNonNegativeDecimal, type ScopeLibraryItem } from "@/lib/estimates/builderLogic";
 import { createEstimateAction, newVersionAction } from "../actions";
 import type { GhlFirstIdentity } from "../actions";
 import type { EstimatePrefill } from "@/lib/ghl/prefill";
@@ -32,8 +41,55 @@ import {
 import { SegmentedControl, type SegmentedOption } from "./SegmentedControl";
 import { PresetChips } from "./PresetChips";
 import { ScopePickerSheet } from "./ScopePickerSheet";
-import { LineItemCard } from "./LineItemCard";
+import { LineItemCard, type LegacyLineItemDraft } from "./LineItemCard";
 import { StickyTotalBar } from "./StickyTotalBar";
+
+/** Pre-redesign `EstimateDraft` shape (git history of
+ *  `@/lib/estimates/types.ts` before commit a63522e) — kept local so this
+ *  unreferenced component can still assemble a submission object without
+ *  fighting the current, incompatible `EstimateDraft`. `createEstimateAction`/
+ *  `newVersionAction` accept `draft: unknown`, so nothing downstream needs
+ *  this type to match the live shape — see the handleSave draft
+ *  assembly below. */
+type LegacyEstimateDraft = Record<string, unknown>;
+
+type LineItemDraft = LegacyLineItemDraft;
+
+/** Local re-implementation of the removed `builderLogic.ts` exports
+ *  (`BuilderMode`/`deriveMode`/`LineItemSums`/`sumLineItems`) — see the
+ *  file header note. Byte-identical logic to the pre-redesign originals. */
+type BuilderMode = "quick" | "itemized";
+
+function deriveMode(laborMethod: LaborMethod, lineItemCount: number): BuilderMode {
+  if (laborMethod === "days_employees") return "quick";
+  return lineItemCount > 0 ? "itemized" : "quick";
+}
+
+interface LineItemSums {
+  laborHours: number;
+  dumpCount: number;
+  materialsCost: number;
+}
+
+function sumLineItems(lineItems: readonly LineItemDraft[]): LineItemSums {
+  return lineItems.reduce<LineItemSums>(
+    (totals, item) => ({
+      laborHours: totals.laborHours + item.laborHours,
+      dumpCount: totals.dumpCount + item.dumpCount,
+      materialsCost: totals.materialsCost + item.materialsCost,
+    }),
+    { laborHours: 0, dumpCount: 0, materialsCost: 0 },
+  );
+}
+
+/** Local stand-in for the current `assignSortOrders` (`builderLogic.ts`),
+ *  which now types against the redesigned `LineItemDraft` and so no
+ *  longer accepts this file's legacy shape — same "derive sort_order
+ *  fresh at submit time" logic (Task 11 review Finding 3), just typed
+ *  against `LegacyLineItemDraft`. */
+function legacyAssignSortOrders(items: readonly LineItemDraft[]): LineItemDraft[] {
+  return items.map((item, index) => ({ ...item, sortOrder: index }));
+}
 
 /**
  * Preloaded values for the revise flow (Task 11b) — one field per piece of
@@ -428,7 +484,13 @@ export function EstimateBuilder({
       return;
     }
 
-    const draft: EstimateDraft = {
+    // `EstimateDraft` (typed above as `LegacyEstimateDraft`) — this object
+    // literal's field NAMES are the pre-redesign shape (`materialsCost`
+    // etc. as top-level estimator inputs, now derived server-side by
+    // `wizard.ts`'s `deriveEconomics` instead). `createEstimateAction`/
+    // `newVersionAction` both take `draft: unknown`, so this file's dead
+    // shape reaching them type-checks without a cast.
+    const draft: LegacyEstimateDraft = {
       jobName: jobName.trim(),
       clientName: clientName.trim(),
       clientType,
@@ -455,8 +517,8 @@ export function EstimateBuilder({
       isPathB,
       // sort_order is derived fresh from final array order here, not
       // carried from add-time (Task 11 review Finding 3 — see
-      // assignSortOrders' doc comment).
-      lineItems: assignSortOrders(lineItems.map(({ key: _key, ...rest }) => rest)),
+      // legacyAssignSortOrders' doc comment).
+      lineItems: legacyAssignSortOrders(lineItems.map(({ key: _key, ...rest }) => rest)),
     };
 
     const ghlIdentity: GhlFirstIdentity | undefined =

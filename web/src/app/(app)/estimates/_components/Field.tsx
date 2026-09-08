@@ -1,3 +1,10 @@
+// UNREFERENCED since 2026-09-08 (estimate redesign, Session 18) — kept
+// pending Matt's per-item deletion OK. Its only remaining callers
+// (`EstimateBuilder.tsx`, `LineItemCard.tsx`, `PresetChips.tsx`) are
+// themselves unreferenced now that the four-step wizard under
+// `estimates/new/` replaces the single-screen builder. No edits needed —
+// this file type-checks as-is.
+
 import type { ReactNode } from "react";
 import { isInvalidDecimalInput } from "@/lib/estimates/builderLogic";
 

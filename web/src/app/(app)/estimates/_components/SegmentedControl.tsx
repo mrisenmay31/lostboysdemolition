@@ -1,5 +1,11 @@
 "use client";
 
+// UNREFERENCED since 2026-09-08 (estimate redesign, Session 18) — kept
+// pending Matt's per-item deletion OK. Only caller was `EstimateBuilder.tsx`
+// (also unreferenced now). Superseded by the shared
+// `@/components/ui/SegmentedControl` primitive (Task D2), which every
+// wizard step under `estimates/new/` uses instead. No edits needed here.
+
 export interface SegmentedOption<T extends string> {
   value: T;
   label: string;

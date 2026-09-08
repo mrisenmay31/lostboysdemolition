@@ -1,5 +1,9 @@
 "use client";
 
+// UNREFERENCED since 2026-09-08 (estimate redesign, Session 18) — kept
+// pending Matt's per-item deletion OK. Only caller was `EstimateBuilder.tsx`
+// (also unreferenced now). No edits needed — this file type-checks as-is.
+
 import { parseNonNegativeDecimal } from "@/lib/estimates/builderLogic";
 import { DecimalInputHint } from "./Field";
 
