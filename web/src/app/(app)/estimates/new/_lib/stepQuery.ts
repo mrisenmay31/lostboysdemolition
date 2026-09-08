@@ -71,3 +71,18 @@ export function clampStep(n: number): WizardStep {
   const rounded = Math.round(n);
   return Math.min(4, Math.max(1, rounded)) as WizardStep;
 }
+
+/**
+ * W fix round 2 (2026-09-08, item 1): drafts belong to a single-version
+ * `estimate_drafts` row with no `mode`/`parentId` of its own — resuming
+ * one ALWAYS re-enters via `mode="create"` (`drafts/[id]/page.tsx`), so a
+ * draft saved while revising an existing estimate chain would resume as
+ * a brand-new v1, leaving the real parent never superseded and risking a
+ * second GHL opportunity. Ruling: drafts are a `mode==="create"`-only
+ * concept. `EstimateWizard` uses this to hide "Save as draft" entirely in
+ * revise mode and to make `handleSaveDraft` a guaranteed no-op there,
+ * rather than relying on the UI omission alone.
+ */
+export function canSaveDraft(mode: "create" | "revise"): boolean {
+  return mode === "create";
+}

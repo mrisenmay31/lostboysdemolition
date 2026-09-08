@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useReducer, useRef, useState } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { useEffect, useReducer, useState } from "react";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { Button, Stepper } from "@/components/ui";
 import { useEstimator } from "@/app/(app)/EstimatorChip";
 import { denverDateTime } from "@/lib/format";
@@ -17,7 +17,7 @@ import type { EstimatePrefill } from "@/lib/ghl/prefill";
 import type { GhlFirstIdentity } from "../actions";
 import { createEstimateAction, newVersionAction, pushEstimateAction, saveDraftAction } from "../actions";
 import { createWizardReducer, initialReducerState } from "./_lib/wizardReducer";
-import { mergeStepQuery, resolveInitialStep, type WizardStep } from "./_lib/stepQuery";
+import { canSaveDraft, mergeStepQuery, resolveInitialStep, type WizardStep } from "./_lib/stepQuery";
 import { describeMissing, nextStepLabel, STEP_NAMES } from "./_lib/stepLabels";
 import { reconcileUntouchedPrices } from "./_lib/reconcilePrices";
 import { JobStep } from "./_steps/JobStep";
@@ -42,24 +42,57 @@ import { SuccessScreen } from "./_components/SuccessScreen";
  * `new/page.tsx`, `[id]/revise/page.tsx`, and `drafts/[id]/page.tsx`
  * (W4) are the three server-component callers.
  *
- * ── Fix round 1 (adversarial review, 2026-09-08) — URL sync (C1, I1) ──
- * The URL is kept in sync with `window.history.replaceState`, never
- * `router.replace` — Next ≥14.1 integrates `history.replaceState` with
- * `useSearchParams()`/`usePathname()` for THIS tab without a server
- * round-trip, so a step change can never re-render the server page (which
- * is what used to silently drop `?ghlOpportunityId=` and turn a real
- * `ghlIdentity` into `undefined` on an already-mounted wizard — see
+ * ── Fix round 1 (adversarial review, 2026-09-08) — URL sync (C1) ──
+ * The URL's `?step=` is kept in sync with `window.history.replaceState`,
+ * never `router.replace` — Next ≥14.1 integrates `history.replaceState`
+ * with `useSearchParams()`/`usePathname()` for THIS tab without a server
+ * round-trip, so a step-only change can never re-render the server page
+ * (which is what used to silently drop `?ghlOpportunityId=` and turn a
+ * real `ghlIdentity` into `undefined` on an already-mounted wizard — see
  * `ghlIdentity`'s own doc comment on `WizardReducerState`). `mergeStepQuery`
- * only ever touches the `step` key and PRESERVES every other param, and
- * never writes `draft` (I1: `/estimates/new` never reads `?draft=` — only
- * `/estimates/drafts/[id]` does, as a PATH). `pathRef` — not `usePathname()`
- * — is this component's own source of truth for what it has already
- * written to the URL bar: `history.replaceState` changing the PATH is not
- * guaranteed to be reflected back through `usePathname()`'s hook value the
- * way a query-string change is, so trusting `usePathname()` after this
- * component redirects itself (I1's "switch to /estimates/drafts/<id> after
- * the first successful Save as draft") could otherwise flip-flop the URL
- * back and forth on every subsequent step change.
+ * only ever touches the `step` key and PRESERVES every other param.
+ *
+ * ── W fix round 2 (2026-09-08) — the draft-route flip is a REAL
+ * navigation, not a fake one (item 2) ──
+ * Round 1 flipped the URL BAR's path from `/estimates/new` to
+ * `/estimates/drafts/<id>` via `history.replaceState` on the first
+ * successful "Save as draft" (I1) — this changed what the address bar
+ * showed (so a reload resumed the draft) but left the Next ROUTER TREE
+ * still mounted as `/estimates/new`, since `history.replaceState` never
+ * talks to the App Router. Every later action that revalidates (every
+ * mutating action in `actions.ts` does) therefore re-rendered the
+ * router's actual page — `new/page.tsx` — which reran GHL-prefill
+ * loading and, worse, remounted this whole `EstimateWizard` from
+ * `new/page.tsx`'s fresh props on every draft save after the first,
+ * losing "Saved · time", in-flight keystrokes, and scroll position.
+ * Fixed by making the flip a real navigation: `router.replace(
+ * \`/estimates/drafts/<id>?step=<n>\`, { scroll: false })`, fired exactly
+ * ONCE, the moment `reducerState.draftId` first transitions to non-null
+ * while the browser is still on a path that doesn't already start with
+ * `/estimates/drafts/`. This DOES cause one deliberate remount (a fresh
+ * `drafts/[id]/page.tsx` render) — an ACCEPTED consequence, not a bug:
+ * `drafts/[id]/page.tsx` passes `initialDraftSavedAt={row.updated_at}`
+ * back into this component so the remount shows "Saved · <time>"
+ * immediately rather than blank, and because Server Actions invoked from
+ * a mounted client tree automatically refresh the CURRENT route, once
+ * the wizard is truly on the drafts route a later FULL Save
+ * (`createEstimateAction`, which `markDraftPromotedBestEffort`s the
+ * draft) triggers `drafts/[id]/page.tsx`'s own `getDraftAny` →
+ * `promoted_estimate_id` → `redirect()` leg (see that file's C2 doc
+ * comment) — so on the drafts route, the final Save lands the estimator
+ * on the estimate DETAIL page, not this component's `SuccessScreen`; the
+ * detail page's push/identity panels carry any `pushWarning`/
+ * `linkWarning`/`draftWarning` that would otherwise have shown here.
+ * `window.history.replaceState` remains in use ONLY for the ordinary
+ * step-only sync on a route whose PATH already matches (i.e. every
+ * render that isn't this one-time flip) — see `mergeStepQuery`.
+ *
+ * ── W fix round 2 (2026-09-08) — drafts are create-mode only (item 1) ──
+ * A draft row has no `mode`/`parentId` of its own, so resuming one always
+ * re-enters via `mode="create"` — "Save as draft" is hidden entirely in
+ * `mode="revise"` (`canSaveDraft`, `_lib/stepQuery.ts`) and
+ * `handleSaveDraft` is a guaranteed no-op there too, so a stray call
+ * can't silently mint a duplicate v1 alongside the real revise chain.
  */
 export interface EstimateWizardProps {
   ratesConfig: RatesConfig;
@@ -76,6 +109,12 @@ export interface EstimateWizardProps {
    *  unset, so they keep resolving to step 1 exactly as before this fix
    *  (see `resolveInitialStep`, `_lib/stepQuery.ts`). */
   initialStep?: WizardStep;
+  /** W fix round 2 (item 2): `drafts/[id]/page.tsx` passes the resumed
+   *  row's own `updated_at` (ISO string) here so a wizard REMOUNTED by
+   *  the one-time draft-route flip (see the module doc comment) shows
+   *  "Saved · <time>" immediately instead of blank until the next save.
+   *  `new/page.tsx` and `[id]/revise/page.tsx` both leave this unset. */
+  initialDraftSavedAt?: string | null;
   ghlPrefill?: EstimatePrefill | null;
   ghlIdentity?: GhlFirstIdentity | null;
 }
@@ -88,8 +127,10 @@ export function EstimateWizard({
   initialState,
   draftId = null,
   initialStep,
+  initialDraftSavedAt = null,
   ghlIdentity,
 }: EstimateWizardProps) {
+  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { estimator } = useEstimator();
@@ -114,6 +155,7 @@ export function EstimateWizard({
       data: initialData,
       step: startStep,
       draftId,
+      draftSavedAt: initialDraftSavedAt,
       ghlIdentity: ghlIdentity ?? null,
     }),
   );
@@ -122,31 +164,45 @@ export function EstimateWizard({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<string[]>([]);
 
-  // This component's own authoritative record of what it has written as
-  // the URL's PATH — see the module doc comment for why this can't just
-  // re-read `usePathname()` after the I1 redirect.
-  const pathRef = useRef(pathname);
-  const contentRef = useRef<HTMLDivElement>(null);
-
-  // Keep the URL in sync — `?step=` on every step change, and (I1) the
-  // PATH itself flips from `/estimates/new` to `/estimates/drafts/<id>`
-  // the moment a draft is first saved, so a page reload actually resumes
-  // it (`/estimates/new?draft=<id>` was never read by anything). A
-  // resumed draft's path already starts with `/estimates/drafts/`, so this
-  // is a no-op for it — only the bare `/estimates/new` case redirects.
+  // W fix round 2 (item 2): the ONE-TIME draft-route flip is a real
+  // navigation (`router.replace`), never a fake URL-bar rewrite — see the
+  // module doc comment for the full "why". It fires exactly once, the
+  // render `reducerState.draftId` first goes non-null while the browser
+  // is still on a path that doesn't already start with
+  // `/estimates/drafts/` (i.e. only ever from the bare `/estimates/new`
+  // create flow — `canSaveDraft(mode)` already keeps `draftId` from ever
+  // going non-null in revise mode). On EVERY other render — including
+  // every subsequent render on THIS SAME mount once the flip has
+  // happened, and the whole lifetime of a wizard that started life
+  // already on `/estimates/drafts/<id>` (a resumed draft) — this is
+  // ordinary step-only `?step=` sync via `history.replaceState`, which
+  // never talks to the router and so never causes a re-render.
   useEffect(() => {
-    if (reducerState.draftId && !pathRef.current.startsWith("/estimates/drafts/")) {
-      pathRef.current = `/estimates/drafts/${reducerState.draftId}`;
+    if (canSaveDraft(mode) && reducerState.draftId && !pathname.startsWith("/estimates/drafts/")) {
+      router.replace(`/estimates/drafts/${reducerState.draftId}?step=${reducerState.step}`, {
+        scroll: false,
+      });
+      return;
     }
     const nextSearch = mergeStepQuery(searchParams.toString(), reducerState.step);
-    window.history.replaceState(null, "", `${pathRef.current}${nextSearch}`);
+    window.history.replaceState(null, "", `${pathname}${nextSearch}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reducerState.step, reducerState.draftId]);
+  }, [reducerState.step, reducerState.draftId, mode]);
 
-  // Fix round 1 (M1): the mockup scrolls its content pane to the top on
-  // every step change (`$(".content").scrollTop = 0`).
+  // W fix round 2 (item 3 — M1 was ineffective): the mockup scrolls its
+  // content pane to the top on every step change
+  // (`$(".content").scrollTop = 0`), but the wizard's own content `<div>`
+  // is never actually the scroll container in practice (it has no bounded
+  // height to scroll within — the outer shell only sets `min-h-[100dvh]`,
+  // so the WINDOW is what scrolls). `window.scrollTo` is the fix; guarded
+  // for `typeof window !== "undefined"` even though this only ever runs
+  // client-side (a `"use client"` component's `useEffect`), matching the
+  // house convention of never assuming a global exists inside a `useEffect`
+  // body.
   useEffect(() => {
-    contentRef.current?.scrollTo({ top: 0 });
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0 });
+    }
   }, [reducerState.step]);
 
   function patch(partial: Partial<WizardState>, opts?: { resetPrices?: boolean }) {
@@ -165,6 +221,12 @@ export function EstimateWizard({
   }
 
   async function handleSaveDraft() {
+    // W fix round 2 (item 1): drafts are a create-mode-only concept — see
+    // `canSaveDraft`'s doc comment. The header strip already hides this
+    // control in revise mode, but the handler is guarded independently
+    // so a stray call (e.g. a leftover keyboard shortcut, a future caller)
+    // can never mint a duplicate v1 alongside the real revise chain.
+    if (!canSaveDraft(mode)) return;
     if (!estimator) return;
     dispatch({ type: "SET_SAVING", saving: true });
     try {
@@ -250,10 +312,15 @@ export function EstimateWizard({
     setSavedResult(null);
     setSaveError(null);
     setFieldErrors([]);
-    // Fix round 1 (I1): undo the earlier redirect to the drafts path, if
-    // any, so the freshly-reset wizard's URL goes back to a bare
-    // /estimates/new instead of re-adopting the just-promoted draft's path.
-    pathRef.current = "/estimates/new";
+    // W fix round 2: no URL-path bookkeeping needed here any more. Per
+    // the module doc comment's "accepted consequence", `handleNewEstimate`
+    // is only ever reachable via a `SuccessScreen` rendered from a
+    // SUCCESSFUL full save that did NOT get redirected away by
+    // `drafts/[id]/page.tsx`'s promoted-draft leg — which means the
+    // browser is already on the bare `/estimates/new` path whenever this
+    // runs (a full save on the drafts route redirects to the estimate
+    // detail page instead, unmounting this component before "New
+    // estimate" could ever be clicked).
     dispatch({
       type: "RESET",
       data: initialWizardState({
@@ -290,27 +357,35 @@ export function EstimateWizard({
             if (i < currentIndex0) goToStep((i + 1) as WizardStep);
           }}
         />
-        <div className="flex items-center justify-between gap-2">
-          {/* Fix round 1 (M4): a real 44px tap target instead of a bare,
-              unsized <button> — the D2 quiet/md convention as-is (no
-              className override here: Tailwind's cascade order for
-              conflicting utility classes is NOT the same as source-string
-              order, so overriding Button's own size classes via a passed
-              `className` is not a safe way to keep the 44px height while
-              only tweaking padding/text size). */}
-          <Button
-            type="button"
-            variant="quiet"
-            size="md"
-            onClick={handleSaveDraft}
-            disabled={!estimator || reducerState.saving}
-          >
-            Save as draft
-          </Button>
-          {reducerState.draftSavedAt ? (
-            <span className="text-xs text-muted">Saved · {denverDateTime(reducerState.draftSavedAt)}</span>
-          ) : null}
-        </div>
+        {canSaveDraft(mode) ? (
+          <div className="flex items-center justify-between gap-2">
+            {/* Fix round 1 (M4): a real 44px tap target instead of a bare,
+                unsized <button> — the D2 quiet/md convention as-is (no
+                className override here: Tailwind's cascade order for
+                conflicting utility classes is NOT the same as source-string
+                order, so overriding Button's own size classes via a passed
+                `className` is not a safe way to keep the 44px height while
+                only tweaking padding/text size). */}
+            <Button
+              type="button"
+              variant="quiet"
+              size="md"
+              onClick={handleSaveDraft}
+              disabled={!estimator || reducerState.saving}
+            >
+              Save as draft
+            </Button>
+            {reducerState.draftSavedAt ? (
+              <span className="text-xs text-muted">Saved · {denverDateTime(reducerState.draftSavedAt)}</span>
+            ) : null}
+          </div>
+        ) : (
+          // W fix round 2 (item 1): drafts don't apply to the revise flow
+          // — see `canSaveDraft`'s doc comment.
+          <p className="m-0 text-xs text-muted">
+            Drafts aren&apos;t available while revising — Save estimate creates the new version.
+          </p>
+        )}
         {!estimator ? (
           <p className="m-0 text-xs font-semibold text-danger">Pick who&apos;s estimating first.</p>
         ) : null}
@@ -319,7 +394,7 @@ export function EstimateWizard({
         ) : null}
       </div>
 
-      <div ref={contentRef} className="flex-1 overflow-y-auto px-3.5 pb-28 pt-3">
+      <div className="flex-1 overflow-y-auto px-3.5 pb-28 pt-3">
         <div className="mb-2 flex items-baseline justify-between">
           <h3 className="m-0 text-xl font-extrabold tracking-tight">{STEP_NAMES[currentIndex0]}</h3>
           <span className="text-xs font-semibold text-muted">Step {reducerState.step} of 4</span>

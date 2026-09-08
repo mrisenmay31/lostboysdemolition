@@ -143,13 +143,19 @@ export function initialReducerState(opts: {
   data: WizardState;
   step: WizardStep;
   draftId?: string | null;
+  /** W fix round 2 (item 2): `drafts/[id]/page.tsx` passes the resumed
+   *  row's own `updated_at` here so a REMOUNTED wizard (the one-time
+   *  `router.replace` flip to `/estimates/drafts/<id>` is a real
+   *  navigation, not a same-instance URL rewrite) shows "Saved · <time>"
+   *  immediately instead of blank until the next save. */
+  draftSavedAt?: string | null;
   ghlIdentity?: GhlFirstIdentity | null;
 }): WizardReducerState {
   return {
     data: opts.data,
     step: opts.step,
     draftId: opts.draftId ?? null,
-    draftSavedAt: null,
+    draftSavedAt: opts.draftSavedAt ?? null,
     saving: false,
     error: null,
     ghlIdentity: opts.ghlIdentity ?? null,

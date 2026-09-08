@@ -132,6 +132,12 @@ export default async function ResumeDraftPage({
       initialState={state}
       draftId={row.id}
       initialStep={clampStep(row.current_step)}
+      // W fix round 2 (item 2): the wizard's draft-route flip is now a
+      // real `router.replace` navigation, which remounts EstimateWizard
+      // from THIS page's fresh props — seeding `draftSavedAt` from the
+      // row's own `updated_at` means the remount shows "Saved · <time>"
+      // immediately instead of blank until the next save.
+      initialDraftSavedAt={row.updated_at}
     />
   );
 }

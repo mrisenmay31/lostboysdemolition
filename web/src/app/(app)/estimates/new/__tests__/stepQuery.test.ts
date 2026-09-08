@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampStep, mergeStepQuery, parseStepParam, resolveInitialStep } from "../_lib/stepQuery";
+import { canSaveDraft, clampStep, mergeStepQuery, parseStepParam, resolveInitialStep } from "../_lib/stepQuery";
 
 describe("parseStepParam", () => {
   it("parses valid steps", () => {
@@ -84,5 +84,16 @@ describe("clampStep", () => {
   it("falls back to 1 for a non-finite value", () => {
     expect(clampStep(NaN)).toBe(1);
     expect(clampStep(Infinity)).toBe(1);
+  });
+});
+
+// W fix round 2 (item 1): drafts are a create-mode-only concept — a draft
+// saved while revising has no `mode`/`parentId` to resume with.
+describe("canSaveDraft", () => {
+  it("allows drafts in create mode", () => {
+    expect(canSaveDraft("create")).toBe(true);
+  });
+  it("disallows drafts in revise mode", () => {
+    expect(canSaveDraft("revise")).toBe(false);
   });
 });

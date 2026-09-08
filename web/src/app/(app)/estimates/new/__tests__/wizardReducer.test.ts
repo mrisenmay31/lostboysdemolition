@@ -160,6 +160,20 @@ describe("wizardReducer ghlIdentity (C1) + RESET (I2)", () => {
     ).toBe(identity);
   });
 
+  // W fix round 2 (item 2): drafts/[id]/page.tsx passes the resumed row's
+  // own updated_at so a remounted wizard shows "Saved · <time>"
+  // immediately instead of blank until the next save.
+  it("initialReducerState seeds draftSavedAt, defaulting to null", () => {
+    expect(initialReducerState({ data: baseWizardState(), step: 1 }).draftSavedAt).toBeNull();
+    expect(
+      initialReducerState({
+        data: baseWizardState(),
+        step: 1,
+        draftSavedAt: "2026-09-08T15:04:00.000Z",
+      }).draftSavedAt,
+    ).toBe("2026-09-08T15:04:00.000Z");
+  });
+
   it("no action other than RESET ever changes ghlIdentity", () => {
     const state = initialReducerState({ data: baseWizardState(), step: 1, ghlIdentity: identity });
     const afterPatch = reducer(state, { type: "PATCH", patch: { jobName: "X" } });
