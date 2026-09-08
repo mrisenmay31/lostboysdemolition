@@ -66,24 +66,22 @@ export interface UpsertDraftInput {
 }
 
 /** Default number of drafts `listDrafts` returns to the caller (the
- *  drafts list's realistic display size). This is NOT the truncation-
- *  sentinel threshold — see `QUERY_ROW_CAP` below, fix round 1 (adversarial
- *  review, 2026-09-08): an earlier version of this file used `limit`
- *  itself as the sentinel, which meant the list page would throw the
- *  moment 100 abandoned drafts existed (nothing prunes them), long before
- *  any real truncation happened. */
+ *  drafts list's realistic display size).
+ *
+ * Final fix wave (Session 20, 2026-09-08, final-review.md Important #3,
+ * ruling): `listDrafts` no longer has a separate cap-then-throw threshold
+ * (the fix-round-1 `QUERY_ROW_CAP`/1000 convention `ledger/repo.ts`/
+ * `jobs/healthRepo.ts` use — retained THERE, unchanged, for trusted read
+ * data). `saveDraftAction` is reachable from the network-open, no-login
+ * estimator surface (see CLAUDE.md "No-login estimate tool"): a script
+ * posting ~1000 draft writes would make the throw-on-cap contract a
+ * denial-of-service against every viewer of `/estimates`, since that
+ * page `await`s `listDrafts()` on every render. `listDrafts` now DEGRADES
+ * instead — it queries `limit + 1` rows and returns whichever of them fit
+ * within `limit`, plus a `truncated` flag the one caller
+ * (`estimates/page.tsx`) uses to render "Showing the newest N drafts"
+ * rather than an error. */
 const DEFAULT_LIST_LIMIT = 100;
-
-/** The actual DB query cap and truncation-sentinel threshold, same
- *  1000-row convention `ledger/repo.ts`/`jobs/healthRepo.ts` use for
- *  actuals tables (see their own `QUERY_ROW_CAP` — not imported from
- *  either, since neither exports it; the value and the "throw, don't
- *  degrade" contract are replicated here rather than shared, since
- *  drafts.ts owns no dependency on either module). `listDrafts` always
- *  queries up to this many rows regardless of the caller's `limit`, and
- *  only throws when the FULL cap is hit — a real signal of truncation —
- *  then slices down to `limit` for display. */
-const QUERY_ROW_CAP = 1000;
 
 // Fix round 1 (adversarial review, 2026-09-08): the three RPCs' raise
 // texts are NOT uniform. upsert_estimate_draft/discard_estimate_draft both
@@ -245,17 +243,30 @@ export async function getDraftAny(id: string): Promise<EstimateDraftRow | null> 
   return (data as EstimateDraftRow | null) ?? null;
 }
 
+/** `listDrafts`'s return shape (final fix wave, Session 20, 2026-09-08,
+ *  final-review.md Important #3) — `rows` is always exactly `<= limit`
+ *  entries (the newest by `updated_at`); `truncated` is true whenever
+ *  MORE in-progress drafts exist than `rows` shows, so the one caller can
+ *  render an honest "Showing the newest N drafts" note instead of the
+ *  list silently looking complete. */
+export interface ListDraftsResult {
+  rows: EstimateDraftRow[];
+  truncated: boolean;
+}
+
 /**
  * Lists in-progress drafts (not discarded, not promoted), newest
- * `updated_at` first — the drafts list's data source. Queries up to
- * `QUERY_ROW_CAP` rows regardless of `limit` (default `DEFAULT_LIST_LIMIT`)
- * and only throws the truncation sentinel when that FULL cap is hit — see
- * `QUERY_ROW_CAP`'s doc comment (fix round 1: the sentinel used to fire at
- * `limit` itself, which meant 100 real-but-abandoned drafts would break
- * the list page even though nothing was actually truncated). The result is
- * sliced down to `limit` before returning.
+ * `updated_at` first — the drafts list's data source.
+ *
+ * DEGRADES, never throws, on volume (final fix wave, Session 20,
+ * 2026-09-08, final-review.md Important #3, ruling — see
+ * `DEFAULT_LIST_LIMIT`'s doc comment for why): queries `limit + 1` rows —
+ * one more than it will ever display — so a `limit`-plus-one result tells
+ * us more rows exist without needing a second `count` query. `rows` is
+ * that result sliced back down to `limit`; `truncated` is whether the
+ * `+1` row actually came back.
  */
-export async function listDrafts(limit = DEFAULT_LIST_LIMIT): Promise<EstimateDraftRow[]> {
+export async function listDrafts(limit = DEFAULT_LIST_LIMIT): Promise<ListDraftsResult> {
   const admin = createAdminClient();
   const { data, error } = await admin
     .from("estimate_drafts")
@@ -263,19 +274,14 @@ export async function listDrafts(limit = DEFAULT_LIST_LIMIT): Promise<EstimateDr
     .is("discarded_at", null)
     .is("promoted_estimate_id", null)
     .order("updated_at", { ascending: false })
-    .limit(QUERY_ROW_CAP);
+    .limit(limit + 1);
 
   if (error) {
     throw new Error(`listDrafts: query failed: ${error.message}`);
   }
 
   const rows = (data ?? []) as EstimateDraftRow[];
-  if (rows.length === QUERY_ROW_CAP) {
-    throw new Error(
-      `listDrafts: hit the ${QUERY_ROW_CAP}-row cap for this query — results would be silently truncated; paginate before this data volume`,
-    );
-  }
-  return rows.slice(0, limit);
+  return { rows: rows.slice(0, limit), truncated: rows.length > limit };
 }
 
 /** Soft-deletes a draft. discard_estimate_draft is idempotent on an

@@ -57,10 +57,17 @@ export default async function EstimatesPage({ searchParams }: EstimatesPageProps
   const includeSuperseded = firstParam(resolved.all) === "1";
   const status = parseStatusFilter(firstParam(resolved.status));
 
-  const [estimates, drafts] = await Promise.all([
+  const [estimates, draftsResult] = await Promise.all([
     listEstimates({ q, includeSuperseded, limit: 100, status }),
     listDrafts(),
   ]);
+  // Final fix wave (Session 20, 2026-09-08, final-review.md Important #3):
+  // listDrafts() now degrades instead of throwing once more in-progress
+  // drafts exist than it displays — see listDrafts's own doc comment for
+  // why (the network-open, no-login write path this page awaits on every
+  // render). `truncated` renders an honest "Showing the newest N drafts"
+  // note rather than the list silently looking complete.
+  const { rows: drafts, truncated: draftsTruncated } = draftsResult;
 
   const toggleHref = buildEstimatesFilterHref({ q, includeSuperseded: !includeSuperseded, status });
 
@@ -97,6 +104,9 @@ export default async function EstimatesPage({ searchParams }: EstimatesPageProps
               </li>
             ))}
           </ul>
+          {draftsTruncated ? (
+            <p className="m-0 text-xs text-muted">Showing the newest {drafts.length} drafts.</p>
+          ) : null}
         </section>
       ) : null}
 

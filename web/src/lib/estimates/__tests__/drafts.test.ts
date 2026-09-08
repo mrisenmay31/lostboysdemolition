@@ -269,56 +269,72 @@ function listChain(result: { data: unknown; error: unknown }) {
   return builder;
 }
 
-// Fix round 1 (adversarial review, 2026-09-08): the truncation sentinel
-// must fire at the DB query cap (QUERY_ROW_CAP, 1000 — the healthRepo.ts
-// precedent), NOT at the caller's display `limit` — the earlier version
-// threw the moment exactly `limit` (default 100) rows existed, which
-// would break the list page the moment 100 real-but-abandoned drafts
-// piled up even though nothing was actually truncated.
+// Final fix wave (Session 20, 2026-09-08, final-review.md Important #3,
+// ruling): listDrafts DEGRADES instead of throwing when more in-progress
+// drafts exist than it displays — the old fix-round-1 "cap at 1000, throw
+// when the cap is hit" contract made this a live denial-of-service
+// surface, since saveDraftAction is reachable from the network-open,
+// no-login estimator page and estimates/page.tsx `await`s listDrafts()
+// on every render. The query now asks for `limit + 1` rows and returns
+// `{ rows, truncated }` — `truncated` is whether that `+1` row came back.
 function manyDraftRows(count: number): ReturnType<typeof draftRow>[] {
   return Array.from({ length: count }, (_, i) => draftRow({ id: `row-${i}` }));
 }
 
 describe("listDrafts", () => {
-  it("queries .limit(QUERY_ROW_CAP) — NOT the display limit — filters to not-discarded/not-promoted, newest first", async () => {
+  it("queries .limit(limit + 1) — one more than the display limit — filters to not-discarded/not-promoted, newest first", async () => {
     const builder = listChain({ data: [draftRow()], error: null });
     fromMock.mockReturnValue(builder);
 
     const result = await listDrafts();
 
-    expect(result).toEqual([draftRow()]);
+    expect(result).toEqual({ rows: [draftRow()], truncated: false });
     expect(builder.is).toHaveBeenCalledWith("discarded_at", null);
     expect(builder.is).toHaveBeenCalledWith("promoted_estimate_id", null);
     expect(builder.order).toHaveBeenCalledWith("updated_at", { ascending: false });
-    expect(builder.limit).toHaveBeenCalledWith(1000);
-    expect(builder.limit).not.toHaveBeenCalledWith(100);
+    expect(builder.limit).toHaveBeenCalledWith(101);
   });
 
-  it("100 real rows returns all 100 WITHOUT throwing (the bug this fix round caught)", async () => {
+  it("exactly `limit` real rows: not truncated, all returned", async () => {
     fromMock.mockReturnValue(listChain({ data: manyDraftRows(100), error: null }));
 
-    await expect(listDrafts()).resolves.toHaveLength(100);
+    const result = await listDrafts();
+
+    expect(result.rows).toHaveLength(100);
+    expect(result.truncated).toBe(false);
   });
 
-  it("throws the truncation sentinel only when the row count hits the 1000-row CAP, not the display limit", async () => {
-    fromMock.mockReturnValue(listChain({ data: manyDraftRows(1000), error: null }));
+  it("NEVER throws when there are more drafts than the display limit — degrades with truncated: true instead", async () => {
+    // 3 rows queried at limit=2 means the query asked for limit+1=3 and
+    // got all 3 back — one more than fits, so truncated must be true and
+    // only the newest 2 (the query's own ordering) are returned.
+    fromMock.mockReturnValue(listChain({ data: manyDraftRows(3), error: null }));
 
-    await expect(listDrafts(2)).rejects.toThrow(/hit the 1000-row cap/);
+    const result = await listDrafts(2);
+
+    expect(result.rows).toHaveLength(2);
+    expect(result.truncated).toBe(true);
   });
 
-  it("does not throw when well under the cap", async () => {
+  it("does not report truncated when well under the limit", async () => {
     fromMock.mockReturnValue(listChain({ data: [draftRow()], error: null }));
 
-    await expect(listDrafts(5)).resolves.toHaveLength(1);
+    const result = await listDrafts(5);
+
+    expect(result.rows).toHaveLength(1);
+    expect(result.truncated).toBe(false);
   });
 
   it("slices the result down to the caller's display limit", async () => {
     fromMock.mockReturnValue(listChain({ data: manyDraftRows(5), error: null }));
 
-    await expect(listDrafts(2)).resolves.toHaveLength(2);
+    const result = await listDrafts(2);
+
+    expect(result.rows).toHaveLength(2);
+    expect(result.truncated).toBe(true);
   });
 
-  it("throws a plain Error when the query itself fails", async () => {
+  it("throws a plain Error when the query itself fails (an actual DB error, not a volume degrade)", async () => {
     fromMock.mockReturnValue(listChain({ data: null, error: { message: "connection reset" } }));
 
     await expect(listDrafts()).rejects.toThrow("listDrafts: query failed: connection reset");
