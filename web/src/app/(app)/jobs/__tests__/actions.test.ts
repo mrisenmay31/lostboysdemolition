@@ -829,6 +829,20 @@ describe("createForecastOverrideAction — enabled mode (owner auth, unchanged)"
     expect(createForecastOverrideMock).not.toHaveBeenCalled();
   });
 
+  // Fix round 1 (review finding, minor): a non-OwnerAuthError thrown by
+  // requireActiveOwner() (a real infra/network failure, say) must escape
+  // this action rather than be swallowed as a friendly ok:false — only
+  // OwnerAuthError gets the typed-message treatment (jobs/actions.ts's
+  // `throw e;` rethrow branch).
+  it("rethrows a non-OwnerAuthError from requireActiveOwner() rather than swallowing it", async () => {
+    isOwnerAuthEnabledMock.mockReturnValue(true);
+    requireActiveOwnerMock.mockRejectedValue(new Error("boom"));
+    const { createForecastOverrideAction } = await importActions();
+
+    await expect(createForecastOverrideAction(VALID_OVERRIDE_INPUT)).rejects.toThrow("boom");
+    expect(createForecastOverrideMock).not.toHaveBeenCalled();
+  });
+
   it("calls createForecastOverride with the authenticated owner's auth id on the success path", async () => {
     isOwnerAuthEnabledMock.mockReturnValue(true);
     requireActiveOwnerMock.mockResolvedValue({

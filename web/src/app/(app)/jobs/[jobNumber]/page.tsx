@@ -8,6 +8,7 @@ import { ActionQueue } from "./_components/ActionQueue";
 import { AuditTimeline } from "./_components/AuditTimeline";
 import { CancelJobPanel } from "./_components/CancelJobPanel";
 import { ForecastOverridePanel } from "./_components/ForecastOverridePanel";
+import { isOwnerAuthEnabled } from "@/lib/workforce/authMode";
 
 // ============================================================
 // Lost Boys Demolition — web app — v2 Task 6 Lane C: job detail
@@ -216,6 +217,7 @@ export default async function JobDetailPage({ params }: JobDetailPageProps) {
           health: health?.health ?? null,
         }}
         overrides={overrides}
+        pickerGate={!isOwnerAuthEnabled()}
       />
 
       {/* 7. Change orders */}
