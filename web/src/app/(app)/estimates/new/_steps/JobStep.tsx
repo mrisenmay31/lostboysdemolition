@@ -46,11 +46,22 @@ export function JobStep({ state, scopeItems, patch }: JobStepProps) {
             onChange={(e) => patch({ jobAddress: e.target.value })}
           />
         </Field>
-        <Field label="Job type" htmlFor="job-type">
+        {/* Fix round 1 (adversarial review): no `htmlFor` here — the
+            SegmentedControl primitive doesn't spread an `id` onto its
+            root, so `htmlFor="job-type"` pointed at nothing (I8); its own
+            `ariaLabel` already names the control for assistive tech.
+            `value={state.jobType}` (no `?? "Residential"` display
+            fallback, I3) — `new/page.tsx` seeds a real `"Residential"`
+            default so this control's pressed state always reflects the
+            true state, never a display-only illusion; revise carries the
+            parent's real value through unchanged. The one non-null
+            assertion below documents that invariant rather than masking
+            a bug with a fake default. */}
+        <Field label="Job type">
           <SegmentedControl
             ariaLabel="Job type"
             options={JOB_TYPE_OPTIONS}
-            value={state.jobType ?? "Residential"}
+            value={state.jobType as JobType}
             onChange={(value) => patch({ jobType: value })}
           />
         </Field>

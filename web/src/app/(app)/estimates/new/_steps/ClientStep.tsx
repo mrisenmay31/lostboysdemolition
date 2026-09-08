@@ -33,11 +33,19 @@ export function ClientStep({ state, patch }: ClientStepProps) {
           onChange={(e) => patch({ clientName: e.target.value })}
         />
       </Field>
-      <Field label="Client type" htmlFor="client-type">
+      {/* Fix round 1 (adversarial review): no `htmlFor` — the
+          SegmentedControl primitive doesn't spread an `id` onto its root,
+          so `htmlFor="client-type"` pointed at nothing (I8); its own
+          `ariaLabel` already names the control. `value={state.clientType}`
+          (no `?? "Homeowner"` display fallback, I3) — `new/page.tsx`
+          seeds a real `"Homeowner"` default so this control's pressed
+          state always reflects the true state; revise carries the
+          parent's real value through unchanged. */}
+      <Field label="Client type">
         <SegmentedControl
           ariaLabel="Client type"
           options={CLIENT_TYPE_OPTIONS}
-          value={state.clientType ?? "Homeowner"}
+          value={state.clientType as ClientType}
           onChange={(value) => patch({ clientType: value })}
         />
       </Field>

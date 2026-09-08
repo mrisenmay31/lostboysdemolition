@@ -100,10 +100,25 @@ export default async function NewEstimatePage({
   }));
 
   const initialState = mergeGhlPrefillIntoState(
-    initialWizardState({
-      estimateDate: todayInDenver(),
-      markupPct: ratesConfig.defaultMarkupPct,
-    }),
+    {
+      ...initialWizardState({
+        estimateDate: todayInDenver(),
+        markupPct: ratesConfig.defaultMarkupPct,
+      }),
+      // Fix round 1 (adversarial review, I3): seed real, non-null defaults
+      // rather than leaving jobType/clientType null. JobStep/ClientStep's
+      // SegmentedControl used to DISPLAY "Residential"/"Homeowner" as
+      // pressed via a `?? default` fallback while the underlying state
+      // stayed null — an estimator who never touched the control (because
+      // it already looked selected) would submit a NULL onto an immutable
+      // column. Seeding here makes the display and the real state agree
+      // from the first render; `[id]/revise/page.tsx` is UNCHANGED and
+      // keeps the parent estimate's own values via
+      // `wizardStateFromEstimateDetail` (wizard.ts, lane L — not touched
+      // by this fix).
+      jobType: "Residential",
+      clientType: "Homeowner",
+    },
     ghlPrefill,
   );
 

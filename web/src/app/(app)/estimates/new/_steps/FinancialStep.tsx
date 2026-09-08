@@ -73,6 +73,11 @@ export function FinancialStep({ state, ratesConfig, patch }: FinancialStepProps)
 
   function handleMarkupChipChange(value: MarkupChip) {
     if (value === "other") {
+      // Fix round 1 (M2): seed the "Other…" input from the CURRENT
+      // markupPct at the moment it's revealed, not whatever markupPct was
+      // when FinancialStep first mounted — otherwise clicking a preset
+      // chip and THEN "Other…" would show the stale mount-time value.
+      setOtherMarkupRaw(String(state.markupPct));
       patch({ markupChip: "other" });
       return;
     }
