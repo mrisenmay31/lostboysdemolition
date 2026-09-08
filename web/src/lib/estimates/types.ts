@@ -107,11 +107,16 @@ export interface EstimateDraft {
   // per the controller's ruling — an estimator no longer types real-cost
   // expectations by hand. map.ts calls deriveEconomics() itself before
   // building the financialDetails payload.
-  // Almost always absent on creation — Dane sets these later via the
-  // updateQuote action on an existing estimate. Included here because
+  // Fix round 1 (review-caught, stale comment): under the pre-redesign
+  // builder these were "almost always absent on creation" — Dane set them
+  // later via updateQuote. Under THIS redesign, editing a line's price on
+  // Step 4 (wizard.ts's applyLineEdit/wizardStateToEstimateDraft) sets
+  // quotedPrice at CREATION time whenever the estimator adjusts a line
+  // price away from the even split, which is a routine part of the first
+  // save now, not a rare later correction. Still optional here because
   // map.ts's writer contract writes quoted_price/quote_override_reason on
-  // every insert (DB columns are nullable) and createEstimate/
-  // createNewVersion accept a draft that could, in principle, seed one.
+  // every insert regardless (DB columns are nullable), and a null/absent
+  // value (no override) remains the common case for an unedited estimate.
   quotedPrice?: number | null;
   quoteOverrideReason?: string | null;
   status?: EstimateStatus; // defaults to 'draft' in the RPC when omitted

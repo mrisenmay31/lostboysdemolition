@@ -45,8 +45,10 @@
 //   markupAmount             <- outputs.profit
 //   dumpPricingBasis         <- outputs.dumpFees      (the PRICED dump allowance)
 //   processingPricingAllowance <- outputs.ccFee        (the PRICED CC-fee allowance)
-// The remaining six EstimateEconomicsInput fields come straight from the
-// six draft cost fields (cent-rounded).
+// The remaining six EstimateEconomicsInput fields come from deriveEconomics()
+// (./wizard.ts), cent-rounded here (fix round 1: this comment previously
+// said they "come straight from the six draft cost fields" — stale since
+// those fields were removed from EstimateDraft by this same redesign).
 // ============================================================
 
 import { roundToCent, type EstimateOutputs } from "@/lib/pricing";

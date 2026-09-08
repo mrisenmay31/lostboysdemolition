@@ -113,14 +113,18 @@ export interface ScopeLibraryItem {
   jobTypeApplicability: string[];
 }
 
-// estimate redesign, Session 18, 2026-09-08: field names renamed to match
-// WizardState's `breakdown` shape exactly (materialsRaw/rentalsRaw/
-// subcontractorsRaw/otherDirectRaw, dropping "Cost") so
-// wizard.ts's wizardStateFromEstimateDetail can spread this return value
-// straight into `state.breakdown` — same values, same "Cost" was dropped
-// because WizardState's breakdown keys mirror otherJobCostsBreakdown's
+// estimate redesign, Session 18, 2026-09-08: field names renamed from
+// materialsCostRaw/rentalsCostRaw/subcontractorsCostRaw/otherDirectCostRaw
+// to materialsRaw/rentalsRaw/subcontractorsRaw/otherDirectRaw (dropping
+// "Cost") to match WizardState.breakdown's field names exactly —
+// WizardState's breakdown keys mirror otherJobCostsBreakdown's
 // (materials/rentals/subcontractors/otherDirect), not the old per-field
-// draft names.
+// draft names. wizard.ts's wizardStateFromEstimateDetail calls this
+// function (and uses its return value verbatim) only when the parent's
+// financialDetails carries a REAL breakdown (materials/rentals/
+// subcontractors sum > 0) — see that function's fix-round-1 doc comment;
+// when there's no real breakdown, wizardStateFromEstimateDetail seeds
+// `state.breakdown` with plain "0"s instead of calling this function.
 export interface ReviseCostDefaults {
   materialsRaw: string;
   rentalsRaw: string;

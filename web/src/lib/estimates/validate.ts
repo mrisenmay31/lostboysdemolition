@@ -99,7 +99,14 @@ const baseEstimateDraftSchema = z.object({
   // estimate redesign, Session 18, 2026-09-08, spec §4 "Two new immutable
   // estimate columns".
   clientBusinessName: z.string().nullable(),
-  requestedStartDate: z.string().nullable(),
+  // Fix round 1 (review-caught): requestedStartDate is a date, not free
+  // text — estimateDate is left unregexed deliberately (unchanged scope),
+  // but this field is new to the redesign and has no other guard against
+  // a malformed string reaching the DB `date` column.
+  requestedStartDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "requestedStartDate must be YYYY-MM-DD")
+    .nullable(),
   laborMethod: z.enum(["total_hours", "days_employees"]),
   totalJobHours: nonNegativeNumber("totalJobHours").nullish(),
   daysAtJob: nonNegativeNumber("daysAtJob").nullish(),

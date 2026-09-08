@@ -101,7 +101,18 @@ export interface WizardState {
   /** Cent-rounded sum of scopeLines' customerPrice when it differs from
    *  the calculated bid to the cent; null when it matches (no override) —
    *  see applyLineEdit/resetLinePrices, which are the only writers of this
-   *  field. */
+   *  field.
+   *
+   *  This nullness invariant is a snapshot, not a live guarantee: it holds
+   *  only as of the last time `calculatedBid` was known and either
+   *  `resetLinePrices` or `applyLineEdit` ran against it. If hours/dumps/
+   *  costs/markup/rates change afterward (including resuming a draft
+   *  against since-changed `pricing_variables`) without a matching
+   *  `resetLinePrices` call, `quotedPrice: null` can go stale relative to
+   *  a freshly recomputed bid. Consumers resuming a draft (W) MUST call
+   *  `resetLinePrices` whenever `!pricesTouched`, so an untouched draft's
+   *  prices always re-derive from the current bid rather than replaying a
+   *  possibly-stale split. */
   quotedPrice: number | null;
   quoteReasonChip: string | null;
   quoteReasonText: string;
@@ -189,11 +200,19 @@ export function stepIsComplete(
  * leftover cents are handed out one each, front-loaded onto the first
  * that-many lines. n<=0 returns `[]` (nothing to split across); n=1
  * returns `[totalCents]` (nothing to split at all).
+ *
+ * PRECONDITION: `totalCents` should already be an integer count of cents
+ * (callers pass `Math.round(roundToCent(x) * 100)`). Fix round 1
+ * (review-caught): a fractional or non-finite `totalCents` is now handled
+ * defensively rather than silently misdistributing — a non-finite value
+ * (`NaN`/`Infinity`) returns `[]`, and any other fractional value is
+ * `Math.round`ed to the nearest cent before splitting.
  */
 export function splitEvenCents(totalCents: number, n: number): number[] {
-  if (n <= 0) return [];
-  const base = Math.floor(totalCents / n);
-  const remainder = totalCents - base * n;
+  if (n <= 0 || !Number.isFinite(totalCents)) return [];
+  const rounded = Math.round(totalCents);
+  const base = Math.floor(rounded / n);
+  const remainder = rounded - base * n;
   return Array.from({ length: n }, (_, i) => base + (i < remainder ? 1 : 0));
 }
 
@@ -452,6 +471,16 @@ function blankToNull(value: string): string | null {
  * synthetic "Demolition services" row is ever stored; that fallback is a
  * CUSTOMER-DOCUMENT rendering concern only (lane G's estimateDoc.ts), not
  * a data-layer one.
+ *
+ * `clientBusinessName` (fix round 1, review-caught): `WizardState` keeps
+ * this field populated even when `clientType` isn't Contractor (spec §3
+ * Step 2 — "shown only for Contractor," but W must not CLEAR it on a
+ * Homeowner toggle, so re-toggling back to Contractor doesn't lose what
+ * was typed). Persisting it unconditionally would leak a business name
+ * typed under Contractor onto a Homeowner estimate's customer document
+ * after a type flip. The guard lives HERE, at the conversion boundary,
+ * not in `WizardState`: only a Contractor draft ever carries a business
+ * name into `EstimateDraft`/the DB.
  */
 export function wizardStateToEstimateDraft(state: WizardState): EstimateDraft {
   const breakdown: OtherJobCostsBreakdown | null = state.breakdownOpen
@@ -485,7 +514,7 @@ export function wizardStateToEstimateDraft(state: WizardState): EstimateDraft {
     jobType: state.jobType,
     estimateDate: state.estimateDate,
     jobDetails: blankToNull(state.jobDetails),
-    clientBusinessName: blankToNull(state.clientBusinessName),
+    clientBusinessName: state.clientType === "Contractor" ? blankToNull(state.clientBusinessName) : null,
     requestedStartDate: state.requestedStartDate,
     laborMethod: "total_hours",
     totalJobHours: parseNonNegativeDecimal(state.totalJobHoursRaw),
@@ -508,12 +537,27 @@ export function wizardStateToEstimateDraft(state: WizardState): EstimateDraft {
  * `false` — a revise recomputes the bid from (possibly edited)
  * hours/dumps/costs/markup, so the parent's override doesn't carry
  * forward blindly; the estimator re-confirms pricing on Step 4 same as a
- * fresh estimate. `breakdown`/`breakdownOpen` reuse
- * `resolveReviseCostDefaults`'s existing legacy-fallback behavior
- * (folding a details-less parent's whole `job_specific_costs` into
- * `otherDirect` — see that function's doc comment) — `financialDetails`
- * present is exactly the "breakdown known" case, so its presence also
- * decides `breakdownOpen`.
+ * fresh estimate.
+ *
+ * `breakdownOpen` (fix round 1, review-caught): NOT simply
+ * `financialDetails !== null`. Every estimate `deriveEconomics()` created
+ * with no real breakdown (the overwhelming common case — a lump-only
+ * entry) still gets an `estimate_financial_details` row, with materials/
+ * rentals/subcontractors all 0 and the whole lump folded into
+ * `other_direct_cost` — so `financialDetails !== null` was true for
+ * nearly every estimate, reopening the "+ Break it down" disclosure on
+ * every revise with the lump sitting under "Other direct" (spec §3 Step 3:
+ * the breakdown is collapsed by default). The real signal is whether the
+ * three real categories (materials/rentals/subcontractors) actually carry
+ * anything: `breakdownOpen` is true only when their sum is > 0. When
+ * false (financialDetails is null, OR present but fully folded),
+ * `otherJobCostsRaw` still carries the parent's `job_specific_costs`
+ * lump — nothing is lost — and `breakdown` itself resets to all "0"s
+ * (the same collapsed-state convention `initialWizardState` renders as
+ * blank/zero), rather than reusing `resolveReviseCostDefaults`'s
+ * legacy-fold-into-otherDirect behavior, which existed for a UI that
+ * always showed the breakdown fields and is no longer the right default
+ * once the disclosure can stay closed.
  */
 export function wizardStateFromEstimateDetail(detail: EstimateDetail): WizardState {
   const { estimate, lineItems, financialDetails } = detail;
@@ -530,7 +574,13 @@ export function wizardStateFromEstimateDetail(detail: EstimateDetail): WizardSta
       sortOrder: row.sort_order,
     }));
 
-  const breakdown = resolveReviseCostDefaults(estimate.job_specific_costs, financialDetails);
+  const breakdownIsMeaningful =
+    financialDetails !== null &&
+    financialDetails.materials_cost + financialDetails.rentals_cost + financialDetails.subcontractors_cost > 0;
+
+  const breakdown: WizardBreakdownRaw = breakdownIsMeaningful
+    ? resolveReviseCostDefaults(estimate.job_specific_costs, financialDetails)
+    : { materialsRaw: "0", rentalsRaw: "0", subcontractorsRaw: "0", otherDirectRaw: "0" };
 
   return {
     schemaVersion: 1,
@@ -547,10 +597,16 @@ export function wizardStateFromEstimateDetail(detail: EstimateDetail): WizardSta
     clientBusinessName: estimate.client_business_name ?? "",
     clientPhone: estimate.client_phone ?? "",
     clientEmail: estimate.client_email ?? "",
+    // A days_employees-labor-method parent (1 of 321 real estimates) has
+    // no total_job_hours at all — this deliberately seeds a BLANK, not a
+    // "0", so stepIsComplete correctly reads Step 3 as incomplete rather
+    // than silently accepting a fabricated 0-hour job; the estimator must
+    // enter real hours to proceed (the redesign has no days_employees
+    // labor method of its own — spec §3 Step 3 "removed from the UI").
     totalJobHoursRaw: estimate.total_job_hours !== null ? String(estimate.total_job_hours) : "",
     dumpCountRaw: String(estimate.dump_count),
     otherJobCostsRaw: String(estimate.job_specific_costs),
-    breakdownOpen: financialDetails !== null,
+    breakdownOpen: breakdownIsMeaningful,
     breakdown,
     markupPct: estimate.markup_pct,
     markupChip: markupChipForPct(estimate.markup_pct),

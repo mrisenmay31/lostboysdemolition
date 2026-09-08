@@ -198,6 +198,18 @@ describe("splitEvenCents", () => {
   it("$0.01 remainder case: 1 cent split 2 ways", () => {
     expect(splitEvenCents(1, 2)).toEqual([1, 0]);
   });
+
+  it("fix round 1: rounds a fractional totalCents to the nearest cent before splitting", () => {
+    expect(splitEvenCents(1000.4, 2)).toEqual([500, 500]);
+    // Math.round(1000.6) = 1001; 1001/3 = 333 r2 -> two lines get 334
+    expect(splitEvenCents(1000.6, 3)).toEqual([334, 334, 333]);
+  });
+
+  it("fix round 1: returns [] for a non-finite totalCents (NaN/Infinity) rather than propagating garbage", () => {
+    expect(splitEvenCents(Number.NaN, 3)).toEqual([]);
+    expect(splitEvenCents(Number.POSITIVE_INFINITY, 3)).toEqual([]);
+    expect(splitEvenCents(Number.NEGATIVE_INFINITY, 3)).toEqual([]);
+  });
 });
 
 // ---------------------------------------------------------------
@@ -646,6 +658,42 @@ describe("wizardStateToEstimateDraft", () => {
     expect(draft.isPathB).toBe(true);
   });
 
+  it("fix round 1: keeps clientBusinessName only for Contractor, nulling it for Homeowner even if typed", () => {
+    const contractorDraft = wizardStateToEstimateDraft(
+      baseState({
+        jobName: "Job",
+        clientName: "Client",
+        clientType: "Contractor",
+        clientBusinessName: "Ramirez LLC",
+      }),
+    );
+    expect(contractorDraft.clientBusinessName).toBe("Ramirez LLC");
+
+    // The exact bug scenario: typed under Contractor, then the type is
+    // flipped to Homeowner WITHOUT clearing WizardState.clientBusinessName
+    // (W must not clear it — see the field's WizardState doc comment) —
+    // the conversion boundary is what must null it out.
+    const homeownerDraft = wizardStateToEstimateDraft(
+      baseState({
+        jobName: "Job",
+        clientName: "Client",
+        clientType: "Homeowner",
+        clientBusinessName: "Ramirez LLC",
+      }),
+    );
+    expect(homeownerDraft.clientBusinessName).toBeNull();
+
+    const nullTypeDraft = wizardStateToEstimateDraft(
+      baseState({
+        jobName: "Job",
+        clientName: "Client",
+        clientType: null,
+        clientBusinessName: "Ramirez LLC",
+      }),
+    );
+    expect(nullTypeDraft.clientBusinessName).toBeNull();
+  });
+
   it("zero scope lines -> lineItems: [] (no synthetic 'Demolition services' row is stored)", () => {
     const draft = wizardStateToEstimateDraft(
       baseState({ jobName: "Job", clientName: "Client", scopeLines: [] }),
@@ -752,7 +800,7 @@ describe("wizardStateToEstimateDraft", () => {
 // ---------------------------------------------------------------
 
 describe("wizardStateFromEstimateDetail", () => {
-  it("with financialDetails present: breakdownOpen true, breakdown mapped verbatim from the row", () => {
+  it("with a REAL breakdown (materials/rentals/subcontractors sum > 0): breakdownOpen true, breakdown mapped verbatim from the row", () => {
     const detail = estimateDetail({
       estimate: estimateRow({ job_specific_costs: 65 }),
       financialDetails: financialDetailsRow({
@@ -773,7 +821,15 @@ describe("wizardStateFromEstimateDetail", () => {
     });
   });
 
-  it("without financialDetails (legacy row): breakdownOpen false, whole aggregate folded into otherDirectRaw", () => {
+  // Fix round 1 (review-caught, PINNED TEST UPDATED): `financialDetails
+  // !== null` alone used to decide breakdownOpen, so this legacy
+  // (financialDetails-less) case and the far more common "financialDetails
+  // present but fully folded" case (next test) diverged even though both
+  // have NO real breakdown to show. Both now collapse identically: the
+  // breakdown fields read plain "0"s (not the folded aggregate — that
+  // aggregate still lives in otherJobCostsRaw, nothing is lost), matching
+  // initialWizardState's collapsed-state convention.
+  it("without financialDetails (legacy row): breakdownOpen false, breakdown collapses to 0s, otherJobCostsRaw carries the aggregate", () => {
     const detail = estimateDetail({
       estimate: estimateRow({ job_specific_costs: 742.5 }),
       financialDetails: null,
@@ -785,8 +841,38 @@ describe("wizardStateFromEstimateDetail", () => {
       materialsRaw: "0",
       rentalsRaw: "0",
       subcontractorsRaw: "0",
-      otherDirectRaw: "742.5",
+      otherDirectRaw: "0",
     });
+    expect(state.otherJobCostsRaw).toBe("742.5");
+  });
+
+  // Fix round 1 (review-caught, NEW): this is the actually-common v2 case
+  // — deriveEconomics() folds a lump-only entry's whole jobSpecificCosts
+  // into other_direct_cost, so `financialDetails` is NOT null but carries
+  // no real breakdown (materials/rentals/subcontractors all 0). Before the
+  // fix, this misread as breakdownOpen: true with the lump sitting under
+  // "Other direct" on EVERY such revise — the opposite of spec §3 Step 3's
+  // "collapsed by default." Same collapsed outcome as the legacy-row case.
+  it("with financialDetails present but fully folded (the common v2 case): breakdownOpen collapses to false too", () => {
+    const detail = estimateDetail({
+      estimate: estimateRow({ job_specific_costs: 65 }),
+      financialDetails: financialDetailsRow({
+        materials_cost: 0,
+        rentals_cost: 0,
+        subcontractors_cost: 0,
+        other_direct_cost: 65,
+      }),
+    });
+    const state = wizardStateFromEstimateDetail(detail);
+
+    expect(state.breakdownOpen).toBe(false);
+    expect(state.breakdown).toEqual({
+      materialsRaw: "0",
+      rentalsRaw: "0",
+      subcontractorsRaw: "0",
+      otherDirectRaw: "0",
+    });
+    expect(state.otherJobCostsRaw).toBe("65");
   });
 
   it("seeds scopeLines from lineItems with stored customer_price and is_custom, sorted by sort_order", () => {

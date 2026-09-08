@@ -14,6 +14,20 @@ import type { EstimateActor } from "@/lib/estimates/types";
 // otherDirectCost === 65 downstream — see the financialDetails test below,
 // which now asserts against deriveEconomics's real output rather than the
 // old draft fields.
+//
+// Fix round 1 (review-caught): the pre-redesign version of this fixture
+// fed otherDirectCost = 0 directly (a separate draft field back then), so
+// its financialDetails literals were risk_pricing_allowance: 235,
+// planned_economic_profit: 726.5, planned_profit_pct: 28.56.
+// otherDirectCost is now 65 (this fixture's jobSpecificCosts, folded by
+// deriveEconomics), which is a REAL cost the planning economics correctly
+// now absorbs — fullyLoadedCost is 65 higher, so plannedEconomicProfit
+// drops by exactly that 65 (726.5 -> 661.5) and plannedProfitPct drops
+// correspondingly (28.56% -> 26.01%); riskPricingAllowance (dump-only,
+// unaffected by otherDirectCost) stays 235. Hand-derived from
+// computeEstimateEconomics's formulas (web/src/lib/profitability/
+// estimateEconomics.ts) before pinning below — not merely asserted to
+// match whatever the code currently produces.
 const draft: EstimateDraft = {
   jobName: "Jorge's Interior",
   clientName: "Jorge Ramirez",
@@ -249,6 +263,18 @@ describe("mapDraftToEstimatePayload — financialDetails via deriveEconomics (es
     expect(financialDetails.expected_processing_cost).toBe(outputs.ccFee);
   });
 
+  it("uses ratesConfig.estimatedDumpCostPerLoad, not the 65 default, for expected_dump_cost (fix round 1)", () => {
+    const { financialDetails } = mapDraftToEstimatePayload(
+      draft,
+      outputs,
+      { ...ratesConfig, estimatedDumpCostPerLoad: 80 },
+      user,
+    );
+    // dumpCount (1) * 80, proving the live rates config value is passed
+    // through to deriveEconomics rather than its 65 default.
+    expect(financialDetails.expected_dump_cost).toBe(80);
+  });
+
   it("with a breakdown present, maps each of the four categories straight across instead of folding", () => {
     const breakdownDraft: EstimateDraft = {
       ...draft,
@@ -263,18 +289,31 @@ describe("mapDraftToEstimatePayload — financialDetails via deriveEconomics (es
     expect(financialDetails.other_direct_cost).toBe(25);
   });
 
-  it("computes the remaining financialDetails fields via computeEstimateEconomics, matching the pre-redesign pinned recipe", () => {
+  it("computes every financialDetails field via computeEstimateEconomics, pinned by hand (fix round 1)", () => {
     const { financialDetails } = mapDraftToEstimatePayload(draft, outputs, ratesConfig, user);
 
-    expect(financialDetails).toMatchObject({
+    // Every field, not a subset — see the fixture comment above for the
+    // hand-derivation of risk_pricing_allowance/planned_economic_profit/
+    // planned_profit_pct against otherDirectCost=65 (this fixture's
+    // jobSpecificCosts, folded by deriveEconomics).
+    expect(financialDetails).toEqual({
       formula_version: "economic-v1",
       productive_hours: outputs.effectiveHours,
       operational_labor_cost: outputs.laborCost,
+      materials_cost: 0,
+      rentals_cost: 0,
+      expected_dump_cost: 65,
+      subcontractors_cost: 0,
+      other_direct_cost: 65,
       allocated_overhead: outputs.overhead,
+      expected_processing_cost: outputs.ccFee,
+      risk_pricing_allowance: 235,
       markup_amount: outputs.profit,
       processing_pricing_allowance: outputs.ccFee,
       discount_amount: 0,
       customer_price: 2543.51,
+      planned_economic_profit: 661.5,
+      planned_profit_pct: 26.01,
     });
   });
 
