@@ -5,6 +5,7 @@ import {
   addCustomScopeLine,
   filterLibraryByQuery,
   filterScopeItemsByJobType,
+  queryHasCurrency,
   queryMatchesExistingNameExactly,
   reconcileScopeLines,
   removeScopeLineAt,
@@ -116,4 +117,28 @@ describe("removeScopeLineAt", () => {
     ];
     expect(removeScopeLineAt(lines, 0)).toEqual([lines[1]]);
   });
+});
+
+// ============================================================
+// queryHasCurrency — final fix wave, Session 20, 2026-09-08,
+// final-review.md Minor #4. Same pattern as validate.ts's
+// CURRENCY_IN_TEXT_PATTERN — this is a thin re-export-and-test, proving
+// ScopePicker's early-warning check fires on exactly the strings
+// validate.ts's schema would later reject.
+// ============================================================
+
+describe("queryHasCurrency", () => {
+  it.each(["$500", "$ 500", "500 usd", "12.50 dollars", "Fence removal $200"])(
+    "flags %s as containing a currency amount",
+    (text) => {
+      expect(queryHasCurrency(text)).toBe(true);
+    },
+  );
+
+  it.each(["Shed removal", "Concrete demo", "", "  "])(
+    "does not flag %s",
+    (text) => {
+      expect(queryHasCurrency(text)).toBe(false);
+    },
+  );
 });

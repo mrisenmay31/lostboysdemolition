@@ -15,11 +15,25 @@
 import type { LineItemDraft } from "@/lib/estimates/types";
 import type { ScopeLibraryItem } from "@/lib/estimates/builderLogic";
 import type { JobType } from "@/lib/estimates/types";
+import { CURRENCY_IN_TEXT_PATTERN } from "@/lib/estimates/validate";
 
 /** Sentinel value for the ChipGroup's dashed "+ Add … as a custom line"
  *  option — never a real scope_library id (those are UUIDs), so it can
  *  never collide with a real chip's `value`. */
 export const ADD_CUSTOM_CHIP_VALUE = "__add_custom_scope_line__";
+
+/** True when the raw query text contains a currency amount — final fix
+ *  wave, Session 20, 2026-09-08, final-review.md Minor #4: ScopePicker
+ *  uses this to disable the "+ Add as custom" chip and show a hint
+ *  BEFORE Save, rather than only failing at Step 4 (validate.ts's
+ *  identical rule was previously the ONLY place this was enforced, so a
+ *  draft could carry "$500" in a custom line name through every
+ *  intermediate save). Reuses validate.ts's own `CURRENCY_IN_TEXT_PATTERN`
+ *  — never a second, possibly-drifted regex; validate.ts remains the
+ *  actual enforcement point (this is a UX improvement, not a second one). */
+export function queryHasCurrency(query: string): boolean {
+  return CURRENCY_IN_TEXT_PATTERN.test(query);
+}
 
 export function filterScopeItemsByJobType(
   items: readonly ScopeLibraryItem[],

@@ -8,6 +8,7 @@ import {
   ADD_CUSTOM_CHIP_VALUE,
   addCustomScopeLine,
   filterLibraryByQuery,
+  queryHasCurrency,
   queryMatchesExistingNameExactly,
   reconcileScopeLines,
   removeScopeLineAt,
@@ -38,6 +39,14 @@ export function ScopePicker({ scopeItems, scopeLines, onChange }: ScopePickerPro
     .filter((line) => !line.isCustom && line.scopeLibraryId)
     .map((line) => line.scopeLibraryId as string);
 
+  // Final fix wave (Session 20, 2026-09-08, final-review.md Minor #4): the
+  // "+ Add as custom" chip is disabled (not hidden — the estimator should
+  // still see it and understand WHY nothing happens) whenever the typed
+  // text contains a currency amount, matching validate.ts's own
+  // CURRENCY_IN_TEXT_PATTERN so the estimator hears the rule at Step 1
+  // rather than only at Step 4 Save.
+  const queryIsCurrency = queryHasCurrency(query);
+
   const options: ChipOption<string>[] = filteredItems.map((item) => ({
     value: item.id,
     label: item.name,
@@ -47,6 +56,7 @@ export function ScopePicker({ scopeItems, scopeLines, onChange }: ScopePickerPro
       value: ADD_CUSTOM_CHIP_VALUE,
       label: `+ Add "${query.trim()}" as a custom line`,
       dashed: true,
+      disabled: queryIsCurrency,
     });
   }
 
@@ -55,7 +65,11 @@ export function ScopePicker({ scopeItems, scopeLines, onChange }: ScopePickerPro
       onChange(reconcileScopeLines(scopeLines, scopeItems, next));
       return;
     }
-    if (next === ADD_CUSTOM_CHIP_VALUE) {
+    // Defense in depth: the chip's native `disabled` attribute already
+    // blocks this click when `queryIsCurrency` — this guard is a no-op in
+    // the normal browser path, matching this codebase's other
+    // belt-and-suspenders UI guards (e.g. the /jobs layout gate).
+    if (next === ADD_CUSTOM_CHIP_VALUE && !queryIsCurrency) {
       onChange(addCustomScopeLine(scopeLines, query));
       setQuery("");
     }
@@ -67,7 +81,11 @@ export function ScopePicker({ scopeItems, scopeLines, onChange }: ScopePickerPro
 
   return (
     <div className="grid gap-3">
-      <Field label="Job scope" htmlFor="scope-search">
+      <Field
+        label="Job scope"
+        htmlFor="scope-search"
+        error={queryIsCurrency ? "Line names can't contain a dollar amount" : undefined}
+      >
         <Input
           id="scope-search"
           type="text"

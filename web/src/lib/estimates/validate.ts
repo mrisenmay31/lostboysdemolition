@@ -50,7 +50,17 @@ function nonNegativeNumber(label: string) {
 // text": matches a `$` immediately (optionally one space) before a digit,
 // or a bare number followed by "usd"/"dollars" — e.g. "$500", "$ 500",
 // "500 usd", "12.50 dollars". Case-insensitive.
-const CURRENCY_IN_TEXT_PATTERN = /\$\s?\d|\b\d+(\.\d{2})?\s?(usd|dollars)\b/i;
+//
+// Exported as of the final fix wave (Session 20, 2026-09-08,
+// final-review.md Minor #4): ScopePicker now runs this SAME pattern
+// client-side, at Step 1's custom-line input, so the estimator hears the
+// rule immediately rather than only at Step 4 Save — see
+// ScopePicker.tsx's `scopeLineHasCurrency` for the pure helper that
+// wraps it. The RPC itself has no currency check (service-role-only; the
+// app boundary — this schema — is its sole caller), so this remains the
+// one place the rule is enforced; ScopePicker's early check is a UX
+// improvement, not a second enforcement point.
+export const CURRENCY_IN_TEXT_PATTERN = /\$\s?\d|\b\d+(\.\d{2})?\s?(usd|dollars)\b/i;
 const CURRENCY_IN_TEXT_MESSAGE = "must not contain a currency amount (scope text is crew-visible)";
 
 function rejectCurrencyInText(value: string | undefined, ctx: z.RefinementCtx, path: (string | number)[]) {
@@ -94,15 +104,26 @@ const baseEstimateDraftSchema = z.object({
   jobAddress: z.string().nullish(),
   city: z.string().nullish(),
   jobType: z.enum(["Residential", "Commercial"]).nullish(),
-  estimateDate: z.string().nullish(),
+  // Final fix wave (Session 20, 2026-09-08, final-review.md Minor #8):
+  // regexed the same way requestedStartDate is (below) — an unregexed
+  // estimateDate reaching Postgres's `date` column surfaced the DB's raw
+  // "invalid input syntax for type date" instead of a friendly message.
+  // Browsers' `<input type=date>` (the wizard's own source for this
+  // field) never produces a non-ISO string, but this schema is the app
+  // boundary regardless of caller — empty string is allowed alongside
+  // null/undefined (`.nullish()`), matching `wizardStateToEstimateDraft`
+  // passing `state.estimateDate` through verbatim as a plain string.
+  estimateDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$|^$/, "estimateDate must be YYYY-MM-DD")
+    .nullish(),
   jobDetails: z.string().nullish(),
   // estimate redesign, Session 18, 2026-09-08, spec §4 "Two new immutable
   // estimate columns".
   clientBusinessName: z.string().nullable(),
   // Fix round 1 (review-caught): requestedStartDate is a date, not free
-  // text — estimateDate is left unregexed deliberately (unchanged scope),
-  // but this field is new to the redesign and has no other guard against
-  // a malformed string reaching the DB `date` column.
+  // text — this field is new to the redesign and has no other guard
+  // against a malformed string reaching the DB `date` column.
   requestedStartDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "requestedStartDate must be YYYY-MM-DD")

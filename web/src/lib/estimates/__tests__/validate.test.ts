@@ -105,6 +105,48 @@ describe("validateEstimateDraft — new nullable fields (estimate redesign, Sess
   });
 });
 
+// ============================================================
+// estimateDate — final fix wave, Session 20, 2026-09-08, final-review.md
+// Minor #8. baseQuickDraft above never sets estimateDate at all (the
+// omitted-field/undefined case), and that continues to pass every other
+// test in this file unmodified — proof the regex doesn't break the
+// common "field not supplied" shape .nullish() already covered.
+// ============================================================
+
+describe("validateEstimateDraft — estimateDate (final fix wave, Session 20)", () => {
+  it("accepts a valid YYYY-MM-DD estimateDate", () => {
+    const result = validateEstimateDraft(baseQuickDraft({ estimateDate: "2026-09-08" }));
+    expect(result.success).toBe(true);
+    expect(result.success && result.data.estimateDate).toBe("2026-09-08");
+  });
+
+  it("accepts an empty string (unlike requestedStartDate, this field's source is always a plain string, never null, from the wizard)", () => {
+    const result = validateEstimateDraft(baseQuickDraft({ estimateDate: "" }));
+    expect(result.success).toBe(true);
+  });
+
+  it("accepts null", () => {
+    const result = validateEstimateDraft(baseQuickDraft({ estimateDate: null }));
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects estimateDate in MM/DD/YYYY form", () => {
+    const result = validateEstimateDraft(baseQuickDraft({ estimateDate: "09/08/2026" }));
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.errors.some((e) => e.includes("estimateDate must be YYYY-MM-DD"))).toBe(true);
+    }
+  });
+
+  it("rejects estimateDate missing zero-padding (2026-9-8)", () => {
+    const result = validateEstimateDraft(baseQuickDraft({ estimateDate: "2026-9-8" }));
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.errors.some((e) => e.includes("estimateDate must be YYYY-MM-DD"))).toBe(true);
+    }
+  });
+});
+
 describe("validateEstimateDraft — otherJobCostsBreakdown reconciliation (estimate redesign, Session 18)", () => {
   it("accepts a draft with no breakdown at all (lump-only entry)", () => {
     const result = validateEstimateDraft(baseQuickDraft({ jobSpecificCosts: 250, otherJobCostsBreakdown: null }));

@@ -31,6 +31,14 @@ export interface ChipOption<T extends string = string> {
    *  text. Marks this option as an ACTION chip rather than a selectable
    *  one — see the file header comment. */
   dashed?: boolean;
+  /** Final fix wave (Session 20, 2026-09-08, final-review.md Minor #4):
+   *  renders a native `disabled` button — no click, dimmed — for a chip
+   *  that's visible but not currently actionable (ScopePicker's "+ Add …
+   *  as custom" chip while the typed text contains a currency amount).
+   *  A disabled option is inert regardless of `dashed`/selection state;
+   *  `resolveChipClick` is never reached for it since the button itself
+   *  never fires `onClick`. */
+  disabled?: boolean;
 }
 
 export interface ChipGroupProps<T extends string = string> {
@@ -87,15 +95,18 @@ export function ChipGroup<T extends string = string>({
           <button
             key={option.value}
             type="button"
+            disabled={option.disabled}
             aria-pressed={option.dashed ? undefined : pressed}
             onClick={() => handleClick(option)}
             className={[
               "h-[38px] rounded-full border px-[13px] text-sm font-semibold transition-colors",
-              option.dashed
-                ? "border-dashed border-line bg-surface text-accent"
-                : pressed
-                  ? "border-ink bg-ink text-surface"
-                  : "border-line bg-surface text-ink-soft",
+              option.disabled
+                ? "cursor-not-allowed border-dashed border-line bg-surface text-muted opacity-60"
+                : option.dashed
+                  ? "border-dashed border-line bg-surface text-accent"
+                  : pressed
+                    ? "border-ink bg-ink text-surface"
+                    : "border-line bg-surface text-ink-soft",
             ].join(" ")}
           >
             {option.label}
