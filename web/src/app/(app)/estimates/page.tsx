@@ -173,7 +173,11 @@ export default async function EstimatesPage({ searchParams }: EstimatesPageProps
                     </span>
                     <span className="text-xs text-muted">{denverDate(e.created_at)}</span>
                   </div>
-                  {e.is_path_b ? <Pill tone="warning">Record-only</Pill> : null}
+                  {e.is_path_b ? (
+                    <span className="w-fit">
+                      <Pill tone="warning">Record-only</Pill>
+                    </span>
+                  ) : null}
                 </Card>
               </Link>
             </li>

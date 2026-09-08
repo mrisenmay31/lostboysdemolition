@@ -230,11 +230,14 @@ export default async function EstimateDetailPage({
       {canRevise ? (
         <StatusActions estimateId={estimate.id} currentStatus={estimate.status} />
       ) : (
-        <Banner tone="warning" title="This version was superseded — status can no longer be changed here.">
-          <Link href={`/estimates/${latestInChain.id}`} className="font-semibold underline">
-            View v{latestInChain.version} instead.
-          </Link>
-        </Banner>
+        <section className="flex flex-col gap-2">
+          <h2 className="m-0 text-xs font-bold uppercase tracking-[0.06em] text-muted">Status</h2>
+          <Banner tone="warning" title="This version was superseded — status can no longer be changed here.">
+            <Link href={`/estimates/${latestInChain.id}`} className="font-semibold underline">
+              View v{latestInChain.version} instead.
+            </Link>
+          </Banner>
+        </section>
       )}
 
       {/* Scope — internal admin list (unchanged content: still shows the
@@ -252,7 +255,7 @@ export default async function EstimateDetailPage({
                 <p className="m-0 font-medium text-ink">{li.name}</p>
                 <p className="m-0 text-xs text-muted">
                   {li.labor_hours} hrs · {li.dump_count} dump{li.dump_count === 1 ? "" : "s"} ·{" "}
-                  {currency2(li.materials_cost)} materials
+                  <span className="tabular">{currency2(li.materials_cost)}</span> materials
                 </p>
                 {li.description ? <p className="m-0 text-xs text-muted">{li.description}</p> : null}
               </li>
@@ -287,6 +290,7 @@ export default async function EstimateDetailPage({
             {auditTrail.map((row) => (
               <li key={row.id} className="rounded-[11px] border border-line p-2">
                 <p className="m-0 text-xs text-muted">
+                  {/* ratified: Denver-rendered on the server (controller ruling, Session 18) */}
                   {denverDateTime(row.changed_at)} — {row.actor_name ?? "system"}
                 </p>
                 <ul className="m-0 mt-1 flex list-none flex-col gap-0.5 p-0 text-xs text-ink">
@@ -296,7 +300,7 @@ export default async function EstimateDetailPage({
                     </li>
                   ) : null}
                   {row.old_quoted_price !== row.new_quoted_price ? (
-                    <li>
+                    <li className="tabular">
                       Quoted price: {row.old_quoted_price !== null ? currency2(row.old_quoted_price) : "—"} →{" "}
                       {row.new_quoted_price !== null ? currency2(row.new_quoted_price) : "—"}
                     </li>
@@ -322,14 +326,17 @@ export default async function EstimateDetailPage({
           pushState={pushState}
         />
       ) : (
-        <Banner
-          tone="warning"
-          title="This version was superseded — pushing from here would overwrite the live GHL opportunity with stale pricing."
-        >
-          <Link href={`/estimates/${latestInChain.id}`} className="font-semibold underline">
-            View v{latestInChain.version} instead.
-          </Link>
-        </Banner>
+        <section className="flex flex-col gap-2">
+          <h2 className="m-0 text-xs font-bold uppercase tracking-[0.06em] text-muted">GHL push</h2>
+          <Banner
+            tone="warning"
+            title="This version was superseded — pushing from here would overwrite the live GHL opportunity with stale pricing."
+          >
+            <Link href={`/estimates/${latestInChain.id}`} className="font-semibold underline">
+              View v{latestInChain.version} instead.
+            </Link>
+          </Banner>
+        </section>
       )}
     </div>
   );
