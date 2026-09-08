@@ -1,0 +1,563 @@
+// ============================================================
+// Lost Boys Demolition — web app — estimate builder redesign wizard logic
+//
+// estimate redesign, Session 18, 2026-09-08, spec §3 "The flow" / §4 "Data
+// and rules". PURE — no React, no Supabase, no "server-only", no I/O.
+// This is the ONE module every other lane (W's reducer, drafts persistence,
+// GHL push) treats as the wizard's canonical serialisable form state:
+// `WizardState` is exactly what `estimate_drafts.payload` stores and what
+// the wizard's client-side reducer holds moment to moment. Everything a
+// step needs to know — whether it can advance, how to split/edit line
+// prices, how to derive the six economics inputs, how to convert to/from
+// an `EstimateDraft`/`EstimateDetail` — lives here so it's testable without
+// jsdom (this repo's vitest runs in the `node` environment, no RTL).
+//
+// Money in WizardState is split two ways, deliberately:
+//   - Financial-step numeric text fields (totalJobHoursRaw, dumpCountRaw,
+//     otherJobCostsRaw, the breakdown's four *Raw fields) are RAW DECIMAL
+//     STRINGS, not numbers — same rationale as builderLogic.ts's
+//     parseNonNegativeDecimal (an <input type="number"> sanitizes away
+//     legal intermediate typing states like ".25", so the raw string is
+//     the source of truth for what's DISPLAYED; parseNonNegativeDecimal
+//     only derives the number used for computation/submission).
+//   - Everything else money-shaped (line item customerPrice, quotedPrice)
+//     is a plain cent-valued `number`, matching LineItemDraft/EstimateDraft.
+// ============================================================
+
+import { roundToCent, type EstimateOutputs } from "@/lib/pricing";
+import { z } from "zod";
+import { parseNonNegativeDecimal, resolveReviseCostDefaults } from "./builderLogic";
+import type { ClientType, EstimateDetail, EstimateDraft, JobType, LineItemDraft } from "./types";
+
+// ---------------------------------------------------------------
+// Quote-override reason chips (spec §3 Step 4 "reason chip row").
+// ---------------------------------------------------------------
+
+export const QUOTE_REASON_CHIPS = ["Rounded", "Competitive", "Customer budget", "Other…"] as const;
+
+// ---------------------------------------------------------------
+// WizardState — the wizard's full serialisable form state.
+// ---------------------------------------------------------------
+
+export type MarkupChip = "20" | "25" | "30" | "35" | "other";
+
+/** The "+ Break it down" disclosure's raw text fields (spec §3 Step 3),
+ *  one per `EstimateDraft.otherJobCostsBreakdown` category — same
+ *  raw-decimal-string convention as the other Financial-step fields. */
+export interface WizardBreakdownRaw {
+  materialsRaw: string;
+  rentalsRaw: string;
+  subcontractorsRaw: string;
+  otherDirectRaw: string;
+}
+
+export interface WizardState {
+  /** Bumped only if this shape ever needs a breaking migration —
+   *  `parseWizardState` can key off it once a second version exists. */
+  schemaVersion: 1;
+
+  // ---- Job (Step 1) ----
+  jobName: string;
+  jobAddress: string;
+  city: string;
+  jobType: JobType | null;
+  scopeLines: LineItemDraft[];
+  /** ISO date (YYYY-MM-DD); defaults to today (see initialWizardState). */
+  estimateDate: string;
+  requestedStartDate: string | null;
+  /** Additional notes — becomes the customer-facing document description. */
+  jobDetails: string;
+
+  // ---- Client (Step 2) ----
+  clientName: string;
+  clientType: ClientType | null;
+  /** Shown only for Contractor (spec §3 Step 2) — kept populated even if
+   *  clientType later flips back to Homeowner, so re-toggling never loses
+   *  what was typed. */
+  clientBusinessName: string;
+  clientPhone: string;
+  clientEmail: string;
+
+  // ---- Financial (Step 3) ----
+  totalJobHoursRaw: string;
+  dumpCountRaw: string;
+  otherJobCostsRaw: string;
+  /** True once "+ Break it down" has been opened — the breakdown fields
+   *  become the source of truth for jobSpecificCosts instead of the lump
+   *  (see wizardStateToEstimateDraft / deriveEconomics). */
+  breakdownOpen: boolean;
+  breakdown: WizardBreakdownRaw;
+  markupPct: number;
+  /** Which chip (if any) produced the current markupPct — "other" once a
+   *  free-typed percent no longer matches one of the four preset chips. */
+  markupChip: MarkupChip;
+
+  // ---- Review (Step 4) ----
+  /** True once the estimator has manually edited any line price (i.e. the
+   *  prices have diverged from the last even split resetLinePrices made).
+   *  W uses this to know whether recomputing the band should silently
+   *  re-split prices or leave a manual edit alone. */
+  pricesTouched: boolean;
+  /** Cent-rounded sum of scopeLines' customerPrice when it differs from
+   *  the calculated bid to the cent; null when it matches (no override) —
+   *  see applyLineEdit/resetLinePrices, which are the only writers of this
+   *  field. */
+  quotedPrice: number | null;
+  quoteReasonChip: string | null;
+  quoteReasonText: string;
+  /** Path B = internal record only, no proposal doc pushed (spec §3 Step 4
+   *  "Record only" switch). */
+  isPathB: boolean;
+}
+
+// ---------------------------------------------------------------
+// stepIsComplete — Back/Next gating (spec §3).
+// ---------------------------------------------------------------
+
+/**
+ * Same comma/whitespace tolerance as builderLogic.ts's
+ * parseNonNegativeDecimal, but this one does NOT collapse a blank or
+ * unparseable string to 0 — stepIsComplete needs to tell "the estimator
+ * hasn't entered a number yet" (incomplete) apart from "the estimator
+ * entered 0" (complete, zero hours/dumps is legal). Not exported: this
+ * distinction is local to step-completeness gating, not a general-purpose
+ * parse helper (that's parseNonNegativeDecimal's job).
+ */
+function isNonBlankNonNegativeFinite(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (trimmed === "") return false;
+  const cleaned = trimmed.replace(/[,\s]/g, "");
+  const n = Number(cleaned);
+  return Number.isFinite(n) && n >= 0;
+}
+
+/**
+ * Gates Back/Next per step (spec §3):
+ *   Step 1 (Job): jobName non-blank — scope may be empty (a job can go out
+ *     with zero scope lines; the review step falls back to a single
+ *     "Demolition services" line at the full price for the CUSTOMER
+ *     DOCUMENT only, but never stores a synthetic line — see
+ *     wizardStateToEstimateDraft).
+ *   Step 2 (Client): clientName non-blank.
+ *   Step 3 (Financial): totalJobHoursRaw and dumpCountRaw must each parse
+ *     to a finite number >= 0 (blank = incomplete, not "0"), and markupPct
+ *     must be finite >= 0.
+ *   Step 4 (Review): a reason is required whenever quotedPrice is non-null.
+ *     quotedPrice is ONLY ever non-null when the line-price sum differs
+ *     from the calculated bid to the cent (applyLineEdit/resetLinePrices'
+ *     contract), so there's no separate "differs from calculated" check
+ *     here — the field's own nullness already encodes that. A reason
+ *     counts as present when quoteReasonChip is a chip other than
+ *     "Other…", OR quoteReasonChip is "Other…" and quoteReasonText is
+ *     non-blank.
+ */
+export function stepIsComplete(
+  step: 1 | 2 | 3 | 4,
+  state: WizardState,
+): { ok: boolean; missing: string[] } {
+  const missing: string[] = [];
+
+  if (step === 1) {
+    if (state.jobName.trim() === "") missing.push("jobName");
+  } else if (step === 2) {
+    if (state.clientName.trim() === "") missing.push("clientName");
+  } else if (step === 3) {
+    if (!isNonBlankNonNegativeFinite(state.totalJobHoursRaw)) missing.push("totalJobHoursRaw");
+    if (!isNonBlankNonNegativeFinite(state.dumpCountRaw)) missing.push("dumpCountRaw");
+    if (!Number.isFinite(state.markupPct) || state.markupPct < 0) missing.push("markupPct");
+  } else if (step === 4) {
+    if (state.quotedPrice !== null) {
+      const hasChip = state.quoteReasonChip !== null && state.quoteReasonChip !== "Other…";
+      const hasFreeText = state.quoteReasonChip === "Other…" && state.quoteReasonText.trim() !== "";
+      if (!hasChip && !hasFreeText) missing.push("quoteReason");
+    }
+  }
+
+  return { ok: missing.length === 0, missing };
+}
+
+// ---------------------------------------------------------------
+// Line pricing — even split, per-line edit, breakdown sum.
+// ---------------------------------------------------------------
+
+/**
+ * Largest-remainder split of `totalCents` into `n` non-negative integer
+ * cent amounts that sum EXACTLY to `totalCents` — the only split algorithm
+ * that can make that guarantee for an arbitrary total/n pair (a naive
+ * `total/n` division leaves a fractional cent nowhere to go). The base
+ * share (`floor(total/n)`) goes to every line; the `total - base*n`
+ * leftover cents are handed out one each, front-loaded onto the first
+ * that-many lines. n<=0 returns `[]` (nothing to split across); n=1
+ * returns `[totalCents]` (nothing to split at all).
+ */
+export function splitEvenCents(totalCents: number, n: number): number[] {
+  if (n <= 0) return [];
+  const base = Math.floor(totalCents / n);
+  const remainder = totalCents - base * n;
+  return Array.from({ length: n }, (_, i) => base + (i < remainder ? 1 : 0));
+}
+
+/**
+ * Applies one line-price edit (spec §3 Step 4 "Editing any line sets the
+ * quoted price to the new line sum"): sets `lines[index].customerPrice`
+ * (cent-rounded), then re-sums every line's customerPrice. The returned
+ * `quotedPrice` is that cent-rounded sum, UNLESS it now matches
+ * `calculatedBid` to the cent — in which case it's `null` (no override:
+ * the estimator edited prices right back to the calculated total). Does
+ * not mutate `lines`.
+ */
+export function applyLineEdit(
+  lines: LineItemDraft[],
+  index: number,
+  price: number,
+  calculatedBid: number,
+): { lines: LineItemDraft[]; quotedPrice: number | null } {
+  const roundedPrice = roundToCent(price);
+  const newLines = lines.map((line, i) =>
+    i === index ? { ...line, customerPrice: roundedPrice } : line,
+  );
+  const sum = roundToCent(newLines.reduce((total, line) => total + line.customerPrice, 0));
+  const roundedBid = roundToCent(calculatedBid);
+  return { lines: newLines, quotedPrice: sum === roundedBid ? null : sum };
+}
+
+/** The "+ Break it down" category shape — structurally identical to
+ *  `EstimateDraft["otherJobCostsBreakdown"]` (kept local rather than
+ *  `NonNullable<...>`-derived so this module reads standalone). */
+export interface OtherJobCostsBreakdown {
+  materials: number;
+  rentals: number;
+  subcontractors: number;
+  otherDirect: number;
+}
+
+/** Sums the four breakdown categories, cent-rounded — the value that must
+ *  equal `jobSpecificCosts` to the cent (validate.ts's superRefine
+ *  enforces this server-side; the UI computes the same sum live so the two
+ *  can never silently diverge). */
+export function breakdownSum(b: OtherJobCostsBreakdown): number {
+  return roundToCent(b.materials + b.rentals + b.subcontractors + b.otherDirect);
+}
+
+/**
+ * Resets every scope line's price to an even split of `calculatedBid`
+ * (spec §3 Step 4 "Line prices start as an even split of the total in
+ * cents"), clearing any prior override — W calls this whenever
+ * hours/dumps/costs/markup/scope change, so a recomputed bid doesn't leave
+ * stale per-line prices (or a stale reason) behind. `pricesTouched` goes
+ * back to false and `quotedPrice`/the reason are cleared, matching a fresh
+ * "no override" state. Zero scope lines is a no-op on `scopeLines` itself
+ * (splitEvenCents(_, 0) => []) — the review step's synthetic display line
+ * is never part of this state (see wizardStateToEstimateDraft).
+ */
+export function resetLinePrices(state: WizardState, calculatedBid: number): WizardState {
+  const totalCents = Math.round(roundToCent(calculatedBid) * 100);
+  const splitCents = splitEvenCents(totalCents, state.scopeLines.length);
+  const scopeLines = state.scopeLines.map((line, i) => ({
+    ...line,
+    customerPrice: (splitCents[i] ?? 0) / 100,
+  }));
+  return {
+    ...state,
+    scopeLines,
+    pricesTouched: false,
+    quotedPrice: null,
+    quoteReasonChip: null,
+    quoteReasonText: "",
+  };
+}
+
+// ---------------------------------------------------------------
+// deriveEconomics — the six economics inputs (spec §4 "Economics").
+// ---------------------------------------------------------------
+
+/** The six `EstimateDraft` economics fields that were REMOVED as client
+ *  inputs by this redesign (types.ts) and are now derived here instead —
+ *  same field names, so map.ts's existing `computeEstimateEconomics` call
+ *  sites need no renaming. */
+export interface DerivedEconomicsInputs {
+  materialsCost: number;
+  rentalsCost: number;
+  subcontractorsCost: number;
+  otherDirectCost: number;
+  expectedDumpCost: number;
+  expectedProcessingCost: number;
+}
+
+/**
+ * Derives the six real-cost economics inputs `computeEstimateEconomics`
+ * needs (web/src/lib/profitability/estimateEconomics.ts), replacing what
+ * used to be six separate estimator-typed fields:
+ *   - No breakdown: the whole `jobSpecificCosts` lump lands in
+ *     `otherDirectCost`; materials/rentals/subcontractors are 0 (there's
+ *     no finer categorization to derive them from).
+ *   - Breakdown present: the four categories map straight across.
+ *   - `expectedDumpCost` = `dumpCount * dumpCostPerLoad` (defaults to 65 —
+ *     RatesConfig.estimatedDumpCostPerLoad's seeded value — callers should
+ *     pass the live rate rather than relying on this default in
+ *     production).
+ *   - `expectedProcessingCost` = the engine's own `ccFee` — the priced and
+ *     actual card-processing rate are currently the same 3.5% (CLAUDE.md's
+ *     Pricing Benchmarks), so the engine's own output is the best estimate
+ *     of the real cost.
+ */
+export function deriveEconomics(
+  draft: EstimateDraft,
+  outputs: EstimateOutputs,
+  dumpCostPerLoad = 65,
+): DerivedEconomicsInputs {
+  const breakdown = draft.otherJobCostsBreakdown;
+  return {
+    materialsCost: breakdown ? breakdown.materials : 0,
+    rentalsCost: breakdown ? breakdown.rentals : 0,
+    subcontractorsCost: breakdown ? breakdown.subcontractors : 0,
+    otherDirectCost: breakdown ? breakdown.otherDirect : draft.jobSpecificCosts,
+    expectedDumpCost: roundToCent(draft.dumpCount * dumpCostPerLoad),
+    expectedProcessingCost: outputs.ccFee,
+  };
+}
+
+// ---------------------------------------------------------------
+// initialWizardState / parseWizardState — construction and safe resume.
+// ---------------------------------------------------------------
+
+const MARKUP_CHIP_VALUES: readonly string[] = ["20", "25", "30", "35"];
+
+function markupChipForPct(pct: number): MarkupChip {
+  const asString = String(pct);
+  return MARKUP_CHIP_VALUES.includes(asString) ? (asString as MarkupChip) : "other";
+}
+
+/** Builds a fresh Step-1 wizard state. `defaults.estimateDate` is today's
+ *  date (server-computed, Denver-local — this module doesn't know "today"
+ *  itself, deliberately, to stay a pure function of its inputs) and
+ *  `defaults.markupPct` is the live `pricing_variables.default_markup_pct`. */
+export function initialWizardState(defaults: { estimateDate: string; markupPct: number }): WizardState {
+  return {
+    schemaVersion: 1,
+    jobName: "",
+    jobAddress: "",
+    city: "",
+    jobType: null,
+    scopeLines: [],
+    estimateDate: defaults.estimateDate,
+    requestedStartDate: null,
+    jobDetails: "",
+    clientName: "",
+    clientType: null,
+    clientBusinessName: "",
+    clientPhone: "",
+    clientEmail: "",
+    totalJobHoursRaw: "",
+    dumpCountRaw: "",
+    otherJobCostsRaw: "",
+    breakdownOpen: false,
+    breakdown: {
+      materialsRaw: "",
+      rentalsRaw: "",
+      subcontractorsRaw: "",
+      otherDirectRaw: "",
+    },
+    markupPct: defaults.markupPct,
+    markupChip: markupChipForPct(defaults.markupPct),
+    pricesTouched: false,
+    quotedPrice: null,
+    quoteReasonChip: null,
+    quoteReasonText: "",
+    isPathB: false,
+  };
+}
+
+// z.number() only (never coerce) per the global constraint — this schema
+// exists purely to give parseWizardState a tolerant, type-safe parse of
+// whatever JSON a browser's localStorage/estimate_drafts round trip hands
+// back; it deliberately does NOT re-run validate.ts's business rules
+// (currency-in-text, breakdown-sum reconciliation) — a stored draft that
+// once passed those rules doesn't need to re-prove it just to resume, and
+// this module has no dependency on validate.ts by design.
+const wizardLineItemSchema = z.object({
+  scopeLibraryId: z.string().nullish(),
+  name: z.string(),
+  description: z.string().optional(),
+  customerPrice: z.number(),
+  isCustom: z.boolean(),
+  sortOrder: z.number().optional(),
+});
+
+const wizardStateSchema = z.object({
+  schemaVersion: z.literal(1),
+  jobName: z.string(),
+  jobAddress: z.string(),
+  city: z.string(),
+  jobType: z.enum(["Residential", "Commercial"]).nullable(),
+  scopeLines: z.array(wizardLineItemSchema),
+  estimateDate: z.string(),
+  requestedStartDate: z.string().nullable(),
+  jobDetails: z.string(),
+  clientName: z.string(),
+  clientType: z.enum(["Contractor", "Homeowner"]).nullable(),
+  clientBusinessName: z.string(),
+  clientPhone: z.string(),
+  clientEmail: z.string(),
+  totalJobHoursRaw: z.string(),
+  dumpCountRaw: z.string(),
+  otherJobCostsRaw: z.string(),
+  breakdownOpen: z.boolean(),
+  breakdown: z.object({
+    materialsRaw: z.string(),
+    rentalsRaw: z.string(),
+    subcontractorsRaw: z.string(),
+    otherDirectRaw: z.string(),
+  }),
+  markupPct: z.number(),
+  markupChip: z.enum(["20", "25", "30", "35", "other"]),
+  pricesTouched: z.boolean(),
+  quotedPrice: z.number().nullable(),
+  quoteReasonChip: z.string().nullable(),
+  quoteReasonText: z.string(),
+  isPathB: z.boolean(),
+});
+
+/**
+ * Tolerant parse of an unknown value (typically `JSON.parse` of a
+ * localStorage blob or an `estimate_drafts.payload` jsonb column) into a
+ * `WizardState`, or `null` on anything that doesn't match — used when
+ * resuming a draft, where a corrupted/outdated blob must fail safe (start
+ * a fresh wizard) rather than throw or hand the UI a malformed state.
+ */
+export function parseWizardState(input: unknown): WizardState | null {
+  const result = wizardStateSchema.safeParse(input);
+  return result.success ? (result.data as WizardState) : null;
+}
+
+// ---------------------------------------------------------------
+// wizardStateToEstimateDraft / wizardStateFromEstimateDetail — the two
+// conversions at the wizard's boundary with the existing estimates data
+// layer (types.ts / repo.ts's create path).
+// ---------------------------------------------------------------
+
+/** `""` reads as "not provided" for every optional free-text
+ *  EstimateDraft field the wizard binds to a plain (non-nullable) string —
+ *  jobName/clientName are required and validated by stepIsComplete before
+ *  submission ever happens, so they're passed through as-is. */
+function blankToNull(value: string): string | null {
+  return value.trim() === "" ? null : value;
+}
+
+/**
+ * Converts the wizard's form state into the `EstimateDraft` shape
+ * `validateEstimateDraft`/`mapDraftToEstimatePayload` (repo.ts's create
+ * path, L3) consume. Per the controller's ruling (spec §3 Step 4 "Zero
+ * scope lines"): an empty `scopeLines` produces `lineItems: []` — NO
+ * synthetic "Demolition services" row is ever stored; that fallback is a
+ * CUSTOMER-DOCUMENT rendering concern only (lane G's estimateDoc.ts), not
+ * a data-layer one.
+ */
+export function wizardStateToEstimateDraft(state: WizardState): EstimateDraft {
+  const breakdown: OtherJobCostsBreakdown | null = state.breakdownOpen
+    ? {
+        materials: parseNonNegativeDecimal(state.breakdown.materialsRaw),
+        rentals: parseNonNegativeDecimal(state.breakdown.rentalsRaw),
+        subcontractors: parseNonNegativeDecimal(state.breakdown.subcontractorsRaw),
+        otherDirect: parseNonNegativeDecimal(state.breakdown.otherDirectRaw),
+      }
+    : null;
+
+  const jobSpecificCosts = breakdown
+    ? breakdownSum(breakdown)
+    : roundToCent(parseNonNegativeDecimal(state.otherJobCostsRaw));
+
+  const quoteOverrideReason =
+    state.quotedPrice === null
+      ? null
+      : state.quoteReasonChip === "Other…"
+        ? state.quoteReasonText
+        : state.quoteReasonChip;
+
+  return {
+    jobName: state.jobName,
+    clientName: state.clientName,
+    clientType: state.clientType,
+    clientEmail: blankToNull(state.clientEmail),
+    clientPhone: blankToNull(state.clientPhone),
+    jobAddress: blankToNull(state.jobAddress),
+    city: blankToNull(state.city),
+    jobType: state.jobType,
+    estimateDate: state.estimateDate,
+    jobDetails: blankToNull(state.jobDetails),
+    clientBusinessName: blankToNull(state.clientBusinessName),
+    requestedStartDate: state.requestedStartDate,
+    laborMethod: "total_hours",
+    totalJobHours: parseNonNegativeDecimal(state.totalJobHoursRaw),
+    daysAtJob: null,
+    numEmployees: null,
+    dumpCount: parseNonNegativeDecimal(state.dumpCountRaw),
+    jobSpecificCosts,
+    markupPct: state.markupPct,
+    otherJobCostsBreakdown: breakdown,
+    quotedPrice: state.quotedPrice,
+    quoteOverrideReason,
+    isPathB: state.isPathB,
+    lineItems: state.scopeLines.map((line, index) => ({ ...line, sortOrder: index })),
+  };
+}
+
+/**
+ * Seeds a wizard state from an existing estimate (the "revise" flow,
+ * W4). `quotedPrice` is ALWAYS reset to `null` and `pricesTouched` to
+ * `false` — a revise recomputes the bid from (possibly edited)
+ * hours/dumps/costs/markup, so the parent's override doesn't carry
+ * forward blindly; the estimator re-confirms pricing on Step 4 same as a
+ * fresh estimate. `breakdown`/`breakdownOpen` reuse
+ * `resolveReviseCostDefaults`'s existing legacy-fallback behavior
+ * (folding a details-less parent's whole `job_specific_costs` into
+ * `otherDirect` — see that function's doc comment) — `financialDetails`
+ * present is exactly the "breakdown known" case, so its presence also
+ * decides `breakdownOpen`.
+ */
+export function wizardStateFromEstimateDetail(detail: EstimateDetail): WizardState {
+  const { estimate, lineItems, financialDetails } = detail;
+
+  const scopeLines: LineItemDraft[] = lineItems
+    .slice()
+    .sort((a, b) => a.sort_order - b.sort_order)
+    .map((row) => ({
+      scopeLibraryId: row.scope_library_id,
+      name: row.name,
+      description: row.description,
+      customerPrice: row.customer_price,
+      isCustom: row.is_custom,
+      sortOrder: row.sort_order,
+    }));
+
+  const breakdown = resolveReviseCostDefaults(estimate.job_specific_costs, financialDetails);
+
+  return {
+    schemaVersion: 1,
+    jobName: estimate.job_name ?? "",
+    jobAddress: estimate.job_address ?? "",
+    city: estimate.city ?? "",
+    jobType: estimate.job_type,
+    scopeLines,
+    estimateDate: estimate.estimate_date,
+    requestedStartDate: estimate.requested_start_date,
+    jobDetails: estimate.job_details ?? "",
+    clientName: estimate.client_name ?? "",
+    clientType: estimate.client_type,
+    clientBusinessName: estimate.client_business_name ?? "",
+    clientPhone: estimate.client_phone ?? "",
+    clientEmail: estimate.client_email ?? "",
+    totalJobHoursRaw: estimate.total_job_hours !== null ? String(estimate.total_job_hours) : "",
+    dumpCountRaw: String(estimate.dump_count),
+    otherJobCostsRaw: String(estimate.job_specific_costs),
+    breakdownOpen: financialDetails !== null,
+    breakdown,
+    markupPct: estimate.markup_pct,
+    markupChip: markupChipForPct(estimate.markup_pct),
+    pricesTouched: false,
+    quotedPrice: null,
+    quoteReasonChip: null,
+    quoteReasonText: "",
+    isPathB: estimate.is_path_b,
+  };
+}
