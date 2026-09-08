@@ -134,7 +134,9 @@ function AlertCard({ alert }: { alert: JobAlert }) {
     <li className="flex flex-col gap-2 rounded-token border border-line bg-surface p-3 text-sm text-ink">
       <div className="flex items-start justify-between gap-2">
         <div className="flex flex-col gap-1">
-          <Pill tone={healthTone(alert.severity)}>{SEVERITY_LABEL[alert.severity]}</Pill>
+          <span className="w-fit">
+            <Pill tone={healthTone(alert.severity)}>{SEVERITY_LABEL[alert.severity]}</Pill>
+          </span>
           <p className="font-medium">{alert.title}</p>
           <p className="text-xs text-muted">{alert.message}</p>
           {alert.action_path ? (

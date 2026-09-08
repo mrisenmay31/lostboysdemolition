@@ -1,13 +1,19 @@
 import type { ForecastConfidence, HealthStatus } from "@/lib/profitability/types";
-import { Banner, healthTone } from "@/components/ui";
+import { healthTone, type PillTone } from "@/components/ui";
 
 // ============================================================
 // Lost Boys Demolition — web app — v2 Task 6 Lane C: job detail
 // Reskinned styling-only, estimate redesign Session 18, 2026-09-08
-// (Task J1): now renders through the shared `<Banner>` primitive —
-// `healthTone()` (@/components/ui) is the SAME tone map `Pill` uses on
-// the `/jobs` dashboard, so this banner's colors never drift from the
-// dashboard's health pills. No logic/conditional/prop change.
+// (Task J1, fix round 1): does NOT use the shared `<Banner>` primitive —
+// review found `Banner` sets `role="alert"` for danger/warning tones,
+// which would make every at_risk/watch job render a live-region alert
+// the pre-J1 `<div>` never had (a real accessibility/rendered-semantics
+// regression, not just a style one). Reverted to a raw `<div>` (no
+// `role`) with token classes chosen from the small `TONE_CLASSES` map
+// below, keyed by the SAME `healthTone()` (@/components/ui) map `Pill`
+// uses on the `/jobs` dashboard — so colors still never drift from the
+// dashboard's health pills, just without Banner's `role="alert"` side
+// effect. Text/markup otherwise identical to the pre-J1 version.
 //
 // Pure server component (props → markup, no I/O). Full-width tinted
 // banner reading the job's current health at a glance. `health === null`
@@ -34,6 +40,20 @@ const CONFIDENCE_LABEL: Record<ForecastConfidence, string> = {
   low: "Low",
 };
 
+/** Same tone→class convention as `Pill`/`Banner` (soft background + solid
+ *  text/border), reproduced locally here ONLY because this component
+ *  deliberately does not render through `<Banner>` — see the file header
+ *  comment. Every tone `healthTone()` can return for a real `HealthStatus`
+ *  (success/warning/danger) plus `neutral` for the health===null case. */
+const TONE_CLASSES: Record<PillTone, string> = {
+  neutral: "border-line bg-canvas-warm text-muted",
+  success: "border-success bg-success-soft text-success",
+  warning: "border-warning bg-warning-soft text-warning",
+  danger: "border-danger bg-danger-soft text-danger",
+  info: "border-info bg-info-soft text-info",
+  accent: "border-accent bg-accent-soft text-accent",
+};
+
 export function HealthBanner({
   health,
   confidence,
@@ -43,13 +63,20 @@ export function HealthBanner({
 }: HealthBannerProps) {
   if (health === null) {
     return (
-      <Banner tone="neutral" title={cancelled ? `Cancelled — ${cancellationReason ?? "—"}` : "No health forecast available for this job yet."} />
+      <div className={`w-full rounded-[12px] border p-3 text-sm ${TONE_CLASSES.neutral}`}>
+        {cancelled
+          ? `Cancelled — ${cancellationReason ?? "—"}`
+          : "No health forecast available for this job yet."}
+      </div>
     );
   }
 
   return (
-    <Banner tone={healthTone(health)} title={leadingReason ?? "No leading reason recorded."}>
-      Confidence: {confidence ? CONFIDENCE_LABEL[confidence] : "—"}
-    </Banner>
+    <div className={`w-full rounded-[12px] border p-3 text-sm ${TONE_CLASSES[healthTone(health)]}`}>
+      <p className="font-medium">{leadingReason ?? "No leading reason recorded."}</p>
+      <p className="mt-1 text-xs opacity-80">
+        Confidence: {confidence ? CONFIDENCE_LABEL[confidence] : "—"}
+      </p>
+    </div>
   );
 }

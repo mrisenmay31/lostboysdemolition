@@ -42,19 +42,10 @@ const FILTERS: ReadonlyArray<{ value: DashboardFilter; label: string }> = [
   { value: "cancelled", label: "Cancelled" },
 ];
 
-const HEALTH_PILL: Record<HealthStatus, { label: string; classes: string }> = {
-  at_risk: {
-    label: "At Risk",
-    classes: "bg-red-100 text-red-900 dark:bg-red-900/40 dark:text-red-200",
-  },
-  watch: {
-    label: "Watch",
-    classes: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200",
-  },
-  on_track: {
-    label: "On Track",
-    classes: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200",
-  },
+const HEALTH_PILL: Record<HealthStatus, { label: string }> = {
+  at_risk: { label: "At Risk" },
+  watch: { label: "Watch" },
+  on_track: { label: "On Track" },
 };
 
 const CONFIDENCE_LABEL: Record<"high" | "medium" | "low", string> = {
@@ -167,7 +158,9 @@ function JobCard({ summary }: { summary: JobHealthSummary }) {
             {job.job_number} — {clientName}
           </span>
           {!isCancelled && pill ? (
-            <Pill tone={healthTone(summary.health!)}>{pill.label}</Pill>
+            <span className="shrink-0">
+              <Pill tone={healthTone(summary.health!)}>{pill.label}</Pill>
+            </span>
           ) : null}
         </div>
 
