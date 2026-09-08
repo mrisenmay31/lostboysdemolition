@@ -65,32 +65,69 @@ export interface UpsertDraftInput {
   step: 1 | 2 | 3 | 4;
 }
 
-/** listDrafts' own truncation-sentinel cap default — matches the "Save as
- *  draft" list's realistic scale (a handful of in-progress drafts at a
- *  time across 3 estimators), NOT the 1000-row QUERY_ROW_CAP convention
- *  ledger/repo.ts and jobs/healthRepo.ts use for actuals tables. Same
- *  "throw, don't degrade" contract as those modules: if a caller-supplied
- *  `limit` is ever hit exactly, that's a signal the result may have been
- *  truncated, not silently accepted as "the whole list". */
+/** Default number of drafts `listDrafts` returns to the caller (the
+ *  drafts list's realistic display size). This is NOT the truncation-
+ *  sentinel threshold — see `QUERY_ROW_CAP` below, fix round 1 (adversarial
+ *  review, 2026-09-08): an earlier version of this file used `limit`
+ *  itself as the sentinel, which meant the list page would throw the
+ *  moment 100 abandoned drafts existed (nothing prunes them), long before
+ *  any real truncation happened. */
 const DEFAULT_LIST_LIMIT = 100;
 
+/** The actual DB query cap and truncation-sentinel threshold, same
+ *  1000-row convention `ledger/repo.ts`/`jobs/healthRepo.ts` use for
+ *  actuals tables (see their own `QUERY_ROW_CAP` — not imported from
+ *  either, since neither exports it; the value and the "throw, don't
+ *  degrade" contract are replicated here rather than shared, since
+ *  drafts.ts owns no dependency on either module). `listDrafts` always
+ *  queries up to this many rows regardless of the caller's `limit`, and
+ *  only throws when the FULL cap is hit — a real signal of truncation —
+ *  then slices down to `limit` for display. */
+const QUERY_ROW_CAP = 1000;
+
+// Fix round 1 (adversarial review, 2026-09-08): the three RPCs' raise
+// texts are NOT uniform. upsert_estimate_draft/discard_estimate_draft both
+// raise "draft % is promoted", but mark_estimate_draft_promoted raises
+// "draft % is already promoted" — a plain `.includes("is promoted")`
+// needle does not match "is already promoted" (the two words are not
+// adjacent), so that raise fell through to the generic Error branch
+// before this fix. mark_estimate_draft_promoted also raises TWO distinct
+// "not found" texts — "estimate % not found" (p_estimate_id) and
+// "draft % not found" (p_id) — that need DIFFERENT friendly messages, and
+// a plain `.includes("estimate")` needle would false-positive on every
+// RPC name here (upsert_estimate_draft/discard_estimate_draft/
+// mark_estimate_draft_promoted all contain the literal substring
+// "estimate" in their own names). The four patterns below use \b word
+// boundaries specifically to route around that: an underscore is a \w
+// character, so `\bestimate\b` does NOT match the "_estimate_" inside
+// those function names, only a real standalone "estimate" token (as in
+// "estimate <uuid> not found").
+const ALREADY_PROMOTED_PATTERN = /\bis\s+(?:already\s+)?promoted\b/i;
+const DISCARDED_PATTERN = /\bis\s+discarded\b/i;
+const ESTIMATE_NOT_FOUND_PATTERN = /\bestimate\s+\S+\s+not found\b/i;
+const DRAFT_NOT_FOUND_PATTERN = /\bdraft\s+\S+\s+not found\b/i;
+
 /**
- * Maps a drafts-RPC raise text to a friendly message by substring, the
- * same "cross-lane API matched by substring" pattern
- * commercialLifecycle.ts's classifyAcceptanceEventError uses for the
- * acceptance-event RPC. Exported for direct unit testing. Returns null for
- * an unrecognized message — callers fall back to a plain Error carrying
- * the raw RPC message in that case, same as repo.ts's generic RPC-error
- * branches.
+ * Maps a drafts-RPC raise text to a friendly message, the same
+ * "cross-lane API matched by substring" pattern commercialLifecycle.ts's
+ * classifyAcceptanceEventError uses for the acceptance-event RPC (regex
+ * here rather than plain `.includes()`, per the four patterns' doc
+ * comment above). Exported for direct unit testing against the VERBATIM
+ * migration strings. Returns null for an unrecognized message — callers
+ * fall back to a plain Error carrying the raw RPC message in that case,
+ * same as repo.ts's generic RPC-error branches.
  */
 export function classifyDraftRpcError(message: string): string | null {
-  if (message.includes("is promoted")) {
+  if (ALREADY_PROMOTED_PATTERN.test(message)) {
     return "This draft has already become a saved estimate.";
   }
-  if (message.includes("is discarded")) {
+  if (DISCARDED_PATTERN.test(message)) {
     return "This draft has been discarded.";
   }
-  if (message.includes("not found")) {
+  if (ESTIMATE_NOT_FOUND_PATTERN.test(message)) {
+    return "Estimate not found.";
+  }
+  if (DRAFT_NOT_FOUND_PATTERN.test(message)) {
     return "Draft not found.";
   }
   return null;
@@ -171,10 +208,13 @@ export async function getDraft(id: string): Promise<EstimateDraftRow | null> {
 
 /**
  * Lists in-progress drafts (not discarded, not promoted), newest
- * `updated_at` first — the drafts list's data source. `limit` defaults to
- * `DEFAULT_LIST_LIMIT`; see that constant's doc comment for the
- * truncation-sentinel contract this function enforces (throw, don't
- * degrade, when the row count hits the limit exactly).
+ * `updated_at` first — the drafts list's data source. Queries up to
+ * `QUERY_ROW_CAP` rows regardless of `limit` (default `DEFAULT_LIST_LIMIT`)
+ * and only throws the truncation sentinel when that FULL cap is hit — see
+ * `QUERY_ROW_CAP`'s doc comment (fix round 1: the sentinel used to fire at
+ * `limit` itself, which meant 100 real-but-abandoned drafts would break
+ * the list page even though nothing was actually truncated). The result is
+ * sliced down to `limit` before returning.
  */
 export async function listDrafts(limit = DEFAULT_LIST_LIMIT): Promise<EstimateDraftRow[]> {
   const admin = createAdminClient();
@@ -184,19 +224,19 @@ export async function listDrafts(limit = DEFAULT_LIST_LIMIT): Promise<EstimateDr
     .is("discarded_at", null)
     .is("promoted_estimate_id", null)
     .order("updated_at", { ascending: false })
-    .limit(limit);
+    .limit(QUERY_ROW_CAP);
 
   if (error) {
     throw new Error(`listDrafts: query failed: ${error.message}`);
   }
 
   const rows = (data ?? []) as EstimateDraftRow[];
-  if (rows.length === limit) {
+  if (rows.length === QUERY_ROW_CAP) {
     throw new Error(
-      `listDrafts: hit the ${limit}-row limit for this query — results may be truncated; increase the limit or paginate`,
+      `listDrafts: hit the ${QUERY_ROW_CAP}-row cap for this query — results would be silently truncated; paginate before this data volume`,
     );
   }
-  return rows;
+  return rows.slice(0, limit);
 }
 
 /** Soft-deletes a draft. discard_estimate_draft is idempotent on an

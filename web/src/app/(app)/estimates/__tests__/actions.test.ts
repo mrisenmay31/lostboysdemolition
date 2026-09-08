@@ -116,8 +116,12 @@ vi.mock("@/lib/estimates/drafts", () => ({
   markDraftPromoted: markDraftPromotedMock,
 }));
 
+// Fix round 1 (adversarial review, 2026-09-08): hoisted (rather than an
+// inline vi.fn()) so saveDraftAction/discardDraftAction's tests can assert
+// revalidatePath was — or, on a gate-rejection path, was NOT — called.
+const { revalidatePathMock } = vi.hoisted(() => ({ revalidatePathMock: vi.fn() }));
 vi.mock("next/cache", () => ({
-  revalidatePath: vi.fn(),
+  revalidatePath: revalidatePathMock,
 }));
 
 async function importActions() {
@@ -142,6 +146,7 @@ beforeEach(() => {
   upsertDraftMock.mockReset();
   discardDraftMock.mockReset();
   markDraftPromotedMock.mockReset();
+  revalidatePathMock.mockReset();
 });
 
 afterEach(() => {
@@ -329,6 +334,22 @@ describe("saveDraftAction", () => {
 
     expect(result).toEqual({ ok: false, error: "Pick who's estimating first." });
     expect(upsertDraftMock).not.toHaveBeenCalled();
+    expect(revalidatePathMock).not.toHaveBeenCalled();
+  });
+
+  // Fix round 1 (adversarial review, 2026-09-08): a server action's
+  // declared parameter type is not enforced at runtime — `null` must
+  // yield {ok:false}, never an unhandled rejection from destructuring
+  // `input.payload`/`input.step` on a null value.
+  it("rejects a null input WITHOUT throwing, without calling upsertDraft", async () => {
+    const { saveDraftAction } = await importActions();
+
+    // @ts-expect-error — exercising the runtime guard against a value the
+    // declared type disallows but a real wire payload could still send.
+    const result = await saveDraftAction(null, "Dane");
+
+    expect(result).toEqual({ ok: false, error: "Draft is not valid." });
+    expect(upsertDraftMock).not.toHaveBeenCalled();
   });
 
   it("rejects a payload parseWizardState can't parse, without calling upsertDraft", async () => {
@@ -340,25 +361,25 @@ describe("saveDraftAction", () => {
     expect(upsertDraftMock).not.toHaveBeenCalled();
   });
 
-  it("rejects a step outside 1-4, without calling upsertDraft", async () => {
+  it("rejects a step outside 1-4 with a fixed message (not echoing the input), without calling upsertDraft", async () => {
     const { saveDraftAction } = await importActions();
 
     const result = await saveDraftAction({ id: null, payload: DRAFT_PAYLOAD, step: 5 }, "Dane");
 
-    expect(result).toEqual({ ok: false, error: "invalid step: 5" });
+    expect(result).toEqual({ ok: false, error: "Draft step must be 1–4." });
     expect(upsertDraftMock).not.toHaveBeenCalled();
   });
 
-  it("rejects a non-integer step, without calling upsertDraft", async () => {
+  it("rejects a non-integer step with the same fixed message, without calling upsertDraft", async () => {
     const { saveDraftAction } = await importActions();
 
     const result = await saveDraftAction({ id: null, payload: DRAFT_PAYLOAD, step: 1.5 }, "Dane");
 
-    expect(result).toEqual({ ok: false, error: "invalid step: 1.5" });
+    expect(result).toEqual({ ok: false, error: "Draft step must be 1–4." });
     expect(upsertDraftMock).not.toHaveBeenCalled();
   });
 
-  it("happy path: calls upsertDraft with the parsed state and returns the trimmed draft shape", async () => {
+  it("happy path: calls upsertDraft with the parsed state, returns the trimmed draft shape, and revalidates /estimates", async () => {
     upsertDraftMock.mockResolvedValue(fakeDraftRow({ id: "draft-1", current_step: 2, updated_at: "2026-09-08T00:01:00Z" }));
     const { saveDraftAction } = await importActions();
 
@@ -372,6 +393,7 @@ describe("saveDraftAction", () => {
       { id: "draft-1", payload: DRAFT_PAYLOAD, step: 2 },
       "Dane",
     );
+    expect(revalidatePathMock).toHaveBeenCalledWith("/estimates");
   });
 
   it("surfaces a thrown error from upsertDraft as a friendly message", async () => {
@@ -392,6 +414,7 @@ describe("discardDraftAction", () => {
 
     expect(result).toEqual({ ok: false, error: "Pick who's estimating first." });
     expect(discardDraftMock).not.toHaveBeenCalled();
+    expect(revalidatePathMock).not.toHaveBeenCalled();
   });
 
   it("rejects a malformed id without calling discardDraft", async () => {
@@ -401,9 +424,10 @@ describe("discardDraftAction", () => {
 
     expect(result).toEqual({ ok: false, error: "invalid draft id" });
     expect(discardDraftMock).not.toHaveBeenCalled();
+    expect(revalidatePathMock).not.toHaveBeenCalled();
   });
 
-  it("happy path: calls discardDraft and returns ok", async () => {
+  it("happy path: calls discardDraft, returns ok, and revalidates /estimates", async () => {
     discardDraftMock.mockResolvedValue(fakeDraftRow({ discarded_at: "2026-09-08T01:00:00Z" }));
     const { discardDraftAction } = await importActions();
 
@@ -411,6 +435,7 @@ describe("discardDraftAction", () => {
 
     expect(result).toEqual({ ok: true });
     expect(discardDraftMock).toHaveBeenCalledWith(VALID_UUID, "Dane");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/estimates");
   });
 
   it("surfaces a thrown error from discardDraft as a friendly message", async () => {

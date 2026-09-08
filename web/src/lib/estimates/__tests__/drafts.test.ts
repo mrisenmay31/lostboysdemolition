@@ -34,7 +34,14 @@ vi.mock("@/lib/rates", () => ({
   loadRatesConfig: loadRatesConfigMock,
 }));
 
-import { discardDraft, getDraft, listDrafts, markDraftPromoted, upsertDraft } from "../drafts";
+import {
+  classifyDraftRpcError,
+  discardDraft,
+  getDraft,
+  listDrafts,
+  markDraftPromoted,
+  upsertDraft,
+} from "../drafts";
 import { initialWizardState } from "../wizard";
 
 const VALID_ID = "11111111-1111-1111-1111-111111111111";
@@ -218,8 +225,18 @@ function listChain(result: { data: unknown; error: unknown }) {
   return builder;
 }
 
+// Fix round 1 (adversarial review, 2026-09-08): the truncation sentinel
+// must fire at the DB query cap (QUERY_ROW_CAP, 1000 — the healthRepo.ts
+// precedent), NOT at the caller's display `limit` — the earlier version
+// threw the moment exactly `limit` (default 100) rows existed, which
+// would break the list page the moment 100 real-but-abandoned drafts
+// piled up even though nothing was actually truncated.
+function manyDraftRows(count: number): ReturnType<typeof draftRow>[] {
+  return Array.from({ length: count }, (_, i) => draftRow({ id: `row-${i}` }));
+}
+
 describe("listDrafts", () => {
-  it("filters to not-discarded/not-promoted, newest updated_at first, default limit 100", async () => {
+  it("queries .limit(QUERY_ROW_CAP) — NOT the display limit — filters to not-discarded/not-promoted, newest first", async () => {
     const builder = listChain({ data: [draftRow()], error: null });
     fromMock.mockReturnValue(builder);
 
@@ -229,20 +246,32 @@ describe("listDrafts", () => {
     expect(builder.is).toHaveBeenCalledWith("discarded_at", null);
     expect(builder.is).toHaveBeenCalledWith("promoted_estimate_id", null);
     expect(builder.order).toHaveBeenCalledWith("updated_at", { ascending: false });
-    expect(builder.limit).toHaveBeenCalledWith(100);
+    expect(builder.limit).toHaveBeenCalledWith(1000);
+    expect(builder.limit).not.toHaveBeenCalledWith(100);
   });
 
-  it("throws the truncation sentinel (don't degrade) when the row count hits the limit exactly", async () => {
-    const rows = [draftRow({ id: VALID_ID }), draftRow({ id: OTHER_VALID_ID })];
-    fromMock.mockReturnValue(listChain({ data: rows, error: null }));
+  it("100 real rows returns all 100 WITHOUT throwing (the bug this fix round caught)", async () => {
+    fromMock.mockReturnValue(listChain({ data: manyDraftRows(100), error: null }));
 
-    await expect(listDrafts(2)).rejects.toThrow(/hit the 2-row limit/);
+    await expect(listDrafts()).resolves.toHaveLength(100);
   });
 
-  it("does not throw when the row count is under the limit", async () => {
+  it("throws the truncation sentinel only when the row count hits the 1000-row CAP, not the display limit", async () => {
+    fromMock.mockReturnValue(listChain({ data: manyDraftRows(1000), error: null }));
+
+    await expect(listDrafts(2)).rejects.toThrow(/hit the 1000-row cap/);
+  });
+
+  it("does not throw when well under the cap", async () => {
     fromMock.mockReturnValue(listChain({ data: [draftRow()], error: null }));
 
     await expect(listDrafts(5)).resolves.toHaveLength(1);
+  });
+
+  it("slices the result down to the caller's display limit", async () => {
+    fromMock.mockReturnValue(listChain({ data: manyDraftRows(5), error: null }));
+
+    await expect(listDrafts(2)).resolves.toHaveLength(2);
   });
 
   it("throws a plain Error when the query itself fails", async () => {
@@ -326,7 +355,7 @@ describe("markDraftPromoted", () => {
     expect(rpcMock).not.toHaveBeenCalled();
   });
 
-  it("classifies a 'not found' RPC raise", async () => {
+  it("classifies a draft 'not found' RPC raise", async () => {
     rpcMock.mockResolvedValue({
       data: null,
       error: { message: `mark_estimate_draft_promoted: draft ${VALID_ID} not found` },
@@ -336,5 +365,73 @@ describe("markDraftPromoted", () => {
       name: "EstimateValidationError",
       message: "Draft not found.",
     });
+  });
+
+  // Fix round 1 (adversarial review, 2026-09-08): mark_estimate_draft_promoted's
+  // own raise texts diverge from upsert/discard's — VERBATIM migration
+  // strings (supabase/migrations/20260903120000_estimate_redesign_schema.sql
+  // lines ~569/~582), not paraphrases.
+
+  it("classifies the VERBATIM 'estimate % not found' RPC raise as Estimate not found (distinct from Draft not found)", async () => {
+    rpcMock.mockResolvedValue({
+      data: null,
+      error: { message: `mark_estimate_draft_promoted: estimate ${OTHER_VALID_ID} not found` },
+    });
+
+    await expect(markDraftPromoted(VALID_ID, OTHER_VALID_ID)).rejects.toMatchObject({
+      name: "EstimateValidationError",
+      message: "Estimate not found.",
+    });
+  });
+
+  it("classifies the VERBATIM 'draft % is already promoted' RPC raise (not just 'is promoted')", async () => {
+    rpcMock.mockResolvedValue({
+      data: null,
+      error: { message: `mark_estimate_draft_promoted: draft ${VALID_ID} is already promoted` },
+    });
+
+    await expect(markDraftPromoted(VALID_ID, OTHER_VALID_ID)).rejects.toMatchObject({
+      name: "EstimateValidationError",
+      message: "This draft has already become a saved estimate.",
+    });
+  });
+});
+
+// ============================================================
+// classifyDraftRpcError — direct unit tests against every VERBATIM raise
+// text in supabase/migrations/20260903120000_estimate_redesign_schema.sql
+// (fix round 1, adversarial review, 2026-09-08). All 8 "% not
+// found"/"is discarded"/"is promoted"/"is already promoted" raises across
+// the three RPCs, plus the RPC-name-collision regression case
+// (function names all contain the literal substring "estimate").
+// ============================================================
+
+describe("classifyDraftRpcError — VERBATIM migration raise texts", () => {
+  const id = VALID_ID;
+  const cases: Array<[string, string | null]> = [
+    [`upsert_estimate_draft: draft ${id} not found`, "Draft not found."],
+    [`upsert_estimate_draft: draft ${id} is discarded`, "This draft has been discarded."],
+    [`upsert_estimate_draft: draft ${id} is promoted`, "This draft has already become a saved estimate."],
+    [`discard_estimate_draft: draft ${id} not found`, "Draft not found."],
+    [`discard_estimate_draft: draft ${id} is promoted`, "This draft has already become a saved estimate."],
+    [`mark_estimate_draft_promoted: estimate ${id} not found`, "Estimate not found."],
+    [`mark_estimate_draft_promoted: draft ${id} not found`, "Draft not found."],
+    [`mark_estimate_draft_promoted: draft ${id} is discarded`, "This draft has been discarded."],
+    [
+      `mark_estimate_draft_promoted: draft ${id} is already promoted`,
+      "This draft has already become a saved estimate.",
+    ],
+    // Regression case for the RPC-name-collision bug this fix round
+    // caught: every RPC name here contains the literal substring
+    // "estimate" (upsert_ESTIMATE_draft, mark_ESTIMATE_draft_promoted) —
+    // a naive `.includes("estimate")` needle would misclassify every
+    // plain "draft not found" as "Estimate not found.". Confirmed NOT
+    // reproduced above (the two `draft % not found` cases correctly
+    // return "Draft not found.").
+    ["connection reset by peer", null],
+  ];
+
+  it.each(cases)("classifies %j as %j", (message, expected) => {
+    expect(classifyDraftRpcError(message)).toBe(expected);
   });
 });

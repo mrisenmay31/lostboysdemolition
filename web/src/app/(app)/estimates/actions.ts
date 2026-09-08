@@ -469,16 +469,29 @@ export async function saveDraftAction(
   const actor = resolveActor(estimatorName);
   if (!actor) return { ok: false, error: "Pick who's estimating first." };
 
-  const state = parseWizardState(input.payload);
-  if (!state) {
-    return { ok: false, error: "Draft is not valid." };
-  }
-
-  if (!Number.isInteger(input.step) || input.step < 1 || input.step > 4) {
-    return { ok: false, error: `invalid step: ${input.step}` };
-  }
-
   try {
+    // Fix round 1 (adversarial review, 2026-09-08): a server action's
+    // declared TS parameter type is not enforced at runtime — the actual
+    // wire payload could be `null`/`undefined`/a non-object despite what
+    // the signature above says (note `typeof null === "object"` in JS, so
+    // this needs an explicit `=== null` check, not just a `typeof` guard).
+    // Reading `input.payload`/`input.step` now happens ONLY after this
+    // check, and both live inside this `try`, so a malformed `input`
+    // yields `{ok:false}` instead of an unhandled rejection.
+    if (input === null || typeof input !== "object") {
+      return { ok: false, error: "Draft is not valid." };
+    }
+
+    const state = parseWizardState(input.payload);
+    if (!state) {
+      return { ok: false, error: "Draft is not valid." };
+    }
+
+    if (!Number.isInteger(input.step) || input.step < 1 || input.step > 4) {
+      // Fixed message (fix round 1) — no longer echoes the raw input value.
+      return { ok: false, error: "Draft step must be 1–4." };
+    }
+
     const draft = await upsertDraft(
       { id: input.id, payload: state, step: input.step as 1 | 2 | 3 | 4 },
       actor.name,

@@ -19,10 +19,11 @@
 // boundaries. validate.ts/map.ts/wizard.ts/pricing.ts/errors.ts/search.ts
 // are all PURE (no "server-only", confirmed by reading each file's top),
 // so this suite exercises the REAL computeEstimate/mapDraftToEstimatePayload
-// pipeline against the map.test.ts golden fixture (totalJobHours=34,
-// dumpCount=1, jobSpecificCosts=65, markupPct=25 against these exact rates
-// -> totalBid 2543.51, per pricing.test.ts's golden case) rather than
-// re-mocking the engine.
+// pipeline against a fixture with the SAME inputs as map.test.ts's fixture
+// (totalJobHours=34, dumpCount=1, jobSpecificCosts=65, markupPct=25) rather
+// than re-mocking the engine. Fix round 1 (adversarial review, 2026-09-08):
+// this is deliberately NOT map.test.ts's totalBid — see REAL_TOTAL_BID's
+// own doc comment below for why those two numbers differ.
 // ============================================================
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -47,7 +48,13 @@ vi.mock("@/lib/rates", () => ({
   loadRatesConfig: loadRatesConfigMock,
 }));
 
-import { createEstimate, createNewVersion, getEstimate, listEstimates } from "../repo";
+import {
+  LINE_SUM_MISMATCH_MESSAGE,
+  createEstimate,
+  createNewVersion,
+  getEstimate,
+  listEstimates,
+} from "../repo";
 import type { EstimateActor, EstimateDraft } from "../types";
 
 const RATES_CONFIG = {
@@ -238,9 +245,10 @@ describe("createEstimate — line-sum assertion (app-side, before the RPC)", () 
   });
 
   it("rejects lines summing to totalBid when a DIFFERENT quotedPrice override is set", async () => {
-    // Lines sum to 2543.51 (== totalBid) but quotedPrice is 2500 — since an
-    // override is set, the expected sum is quotedPrice, not totalBid, so
-    // this must fail even though it would have passed with no override.
+    // buildDraft()'s default lines sum to REAL_TOTAL_BID (== totalBid) but
+    // quotedPrice is 2500 — since an override is set, the expected sum is
+    // quotedPrice, not totalBid, so this must fail even though it would
+    // have passed with no override.
     const withOverride = buildDraft({
       quotedPrice: 2500,
       quoteOverrideReason: "Rounded",
@@ -327,12 +335,17 @@ describe("create_estimate_with_items_v2's line-sum raise text — backstop class
       },
     });
 
+    // Fix round 1 (adversarial review, 2026-09-08): a single exact-message
+    // assertion proves BOTH that the classification fires (name) AND that
+    // the raw Postgres raise text does not leak through (message equals
+    // the friendly constant, not merely "does not contain" a substring of
+    // the raw text — a `.catch()` callback whose own assertion throws is
+    // silently swallowed by Promise rejection semantics rather than
+    // failing the test, which is why this is folded into one awaited
+    // `rejects` chain instead of a second unawaited-looking `.catch()`).
     await expect(createEstimate(buildDraft(), USER)).rejects.toMatchObject({
       name: "EstimateValidationError",
-    });
-    // The raw Postgres raise text must NOT leak through as the surfaced message.
-    await createEstimate(buildDraft(), USER).catch((err: Error) => {
-      expect(err.message).not.toContain("create_estimate_with_items_v2:");
+      message: LINE_SUM_MISMATCH_MESSAGE,
     });
   });
 
@@ -447,6 +460,10 @@ describe("getEstimate — new columns + customer_price coercion", () => {
   }
 
   it("carries client_business_name/requested_start_date through and coerces customer_price to a number", async () => {
+    // This is a normalizeLineItemRow coercion test, not a pricing-engine
+    // test — "2543.51" here is an arbitrary numeric-string DB value with
+    // no relationship to REAL_TOTAL_BID above; getEstimate/normalization
+    // never calls computeEstimate.
     mockGetEstimateChain({
       estimateRow: fakeCreatedRow({
         client_business_name: "Ramirez Contracting",
