@@ -27,7 +27,7 @@ export function BrandMark({ size = 32 }: BrandMarkProps) {
         borderRadius: Math.round(size * 0.28),
         background:
           "repeating-linear-gradient(135deg, var(--accent) 0 4px, var(--accent-strong) 4px 8px)",
-        color: "#fff",
+        color: "white",
         display: "grid",
         placeItems: "center",
         fontSize: Math.max(9, Math.round(size * 0.34)),

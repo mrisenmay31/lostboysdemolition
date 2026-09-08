@@ -35,6 +35,11 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  // These two hex values are the light/dark `--canvas` token from
+  // globals.css, duplicated literally: the generated <meta name=
+  // "theme-color"> tag is read by the OS/browser chrome outside any CSS
+  // context, so it cannot reference a CSS custom property. If `--canvas`
+  // ever changes, update both places.
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#edf0f3" },
     { media: "(prefers-color-scheme: dark)", color: "#0f151d" },
