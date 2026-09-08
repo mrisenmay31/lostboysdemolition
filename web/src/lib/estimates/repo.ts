@@ -44,6 +44,15 @@ export interface ListEstimatesOptions {
   q?: string;
   includeSuperseded?: boolean;
   limit?: number;
+  /** estimate redesign, Session 18, 2026-09-08: exact-match status filter
+   *  for the list page's status chips. When set, this REPLACES (rather
+   *  than composes with) the default superseded-exclusion below — an
+   *  explicit status filter is strictly more specific than the generic
+   *  default, and composing the two would make `status: "superseded"`
+   *  impossible to request (its own `.eq` would fight the default
+   *  `.neq("status","superseded")`). `includeSuperseded` is ignored
+   *  whenever `status` is set. */
+  status?: EstimateStatus;
 }
 
 // ---------------------------------------------------------------
@@ -108,6 +117,11 @@ function normalizeLineItemRow(raw: Record<string, unknown>): EstimateLineItemRow
     labor_hours: toNum(raw.labor_hours),
     dump_count: toNum(raw.dump_count),
     materials_cost: toNum(raw.materials_cost),
+    // estimate redesign, Session 18, 2026-09-08, spec §4 "Line items
+    // become customer lines": customer_price is a numeric(12,2) column,
+    // same string-over-the-wire gotcha as every other money column this
+    // module normalizes — see this file's module doc comment.
+    customer_price: toNum(raw.customer_price),
   };
 }
 
@@ -174,6 +188,20 @@ function buildEstimateInputs(draft: EstimateDraft): EstimateInputs {
   };
 }
 
+/**
+ * Friendly message shown when create_estimate_with_items_v2's line-sum
+ * guard (supabase/migrations/20260903120000_estimate_redesign_schema.sql,
+ * section 3b) rejects a create — see computeAndCreate's app-side
+ * assertion below, which runs BEFORE this RPC on every call and is meant
+ * to make this branch unreachable in practice. The RPC's own guard is the
+ * backstop for whatever path might bypass the app-side check. The raise
+ * text substring this matches ("must sum to the quoted price") is a
+ * cross-lane API — do not reword either side without updating the other
+ * in the same change (brief-common.md "Global constraints").
+ */
+export const LINE_SUM_MISMATCH_MESSAGE =
+  "The line item prices don't add up to the quoted price. Adjust the line prices or the quoted price so they match.";
+
 /** Shared pipeline tail for both create paths: compute -> override-reason
  *  check -> map -> RPC. `versionInfo` absent means a version-1 create. */
 async function computeAndCreate(
@@ -202,6 +230,29 @@ async function computeAndCreate(
     versionInfo,
   );
 
+  // estimate redesign, Session 18, 2026-09-08, spec §3 "Line items become
+  // customer lines" / §4: the app-side half of the line-sum guard — the
+  // customer-visible line prices must sum to the quoted price (or, absent
+  // an override, the calculated total_bid) to the cent, BEFORE the RPC
+  // ever runs. `create_estimate_with_items_v2`'s own guard (see
+  // LINE_SUM_MISMATCH_MESSAGE's doc comment) is the backstop, not the
+  // primary check — this app-side assertion is what turns a mismatch into
+  // a friendly EstimateValidationError instead of a raw Postgres raise
+  // reaching the estimator. Zero line items (a Path B / no-lines estimate)
+  // has nothing to reconcile against, matching the RPC's own zero-lines
+  // exemption verbatim.
+  if (lineItems.length > 0) {
+    const expectedPrice =
+      typeof estimate.quoted_price === "number" ? estimate.quoted_price : outputs.totalBid;
+    const lineSum = lineItems.reduce(
+      (sum, item) => sum + (typeof item.customer_price === "number" ? item.customer_price : 0),
+      0,
+    );
+    if (Math.abs(lineSum - expectedPrice) > 0.01) {
+      throw new EstimateValidationError([LINE_SUM_MISMATCH_MESSAGE]);
+    }
+  }
+
   // Review handoff #2 (Phase 1 plan, Session 2 lane 2d): reject an
   // out-of-storable-range planned_profit_pct BEFORE the RPC call, rather
   // than let Postgres's raw "numeric field overflow" surface.
@@ -228,6 +279,15 @@ async function computeAndCreate(
     // gating on its presence keeps this narrow to the actual race.
     if (versionInfo && isUniqueViolationError(error)) {
       throw new EstimateValidationError([NEWER_VERSION_EXISTS_MESSAGE]);
+    }
+    // Backstop for the app-side assertion above — see
+    // LINE_SUM_MISMATCH_MESSAGE's doc comment. Matched the same way the
+    // unique-violation branch above matches its own raise text, by
+    // substring rather than SQLSTATE, since this is a plain `raise
+    // exception` (procedural), not a constraint violation with its own
+    // error code.
+    if (error.message.includes("must sum to the quoted price")) {
+      throw new EstimateValidationError([LINE_SUM_MISMATCH_MESSAGE]);
     }
     throw new Error(`create_estimate_with_items_v2 failed: ${error.message}`);
   }
@@ -425,7 +485,7 @@ export async function updateJobNumber(
 export async function listEstimates(
   options: ListEstimatesOptions = {},
 ): Promise<EstimateSummary[]> {
-  const { q, includeSuperseded = false, limit = 50 } = options;
+  const { q, includeSuperseded = false, limit = 50, status } = options;
   const admin = createAdminClient();
 
   let query = admin
@@ -436,7 +496,9 @@ export async function listEstimates(
     .order("created_at", { ascending: false })
     .limit(limit);
 
-  if (!includeSuperseded) {
+  if (status) {
+    query = query.eq("status", status);
+  } else if (!includeSuperseded) {
     query = query.neq("status", "superseded");
   }
 
