@@ -17,6 +17,13 @@ import { CREW_OPTIONS } from "@/lib/jobs/crews";
 
 interface ScheduleEstimateFormProps {
   estimateId: string;
+  /** Prefills the start date input from the estimate's
+   *  `requested_start_date` (estimate redesign, Session 18, 2026-09-08,
+   *  spec §4) — the customer's Step-1 requested date. Defaults to "" so
+   *  existing callers/tests that don't pass it keep the old blank-start
+   *  behavior. End date is deliberately never prefilled — the redesign
+   *  collects no requested end date. */
+  initialStartDate?: string;
 }
 
 /**
@@ -40,13 +47,17 @@ interface ScheduleEstimateFormProps {
  * reaching this form for an estimate that carries a job_number, so this
  * branch is a race-condition backstop (e.g. a second tab), not the
  * common path.
+ *
+ * `startDate` seeds from `initialStartDate` (see prop doc above) —
+ * estimate redesign, Session 18, 2026-09-08, spec §4. Still fully
+ * editable; this is a prefill, not a lock.
  */
-export function ScheduleEstimateForm({ estimateId }: ScheduleEstimateFormProps) {
+export function ScheduleEstimateForm({ estimateId, initialStartDate = "" }: ScheduleEstimateFormProps) {
   const router = useRouter();
   const { estimator } = useEstimator();
 
   const [crew, setCrew] = useState<string>(CREW_OPTIONS[0]);
-  const [startDate, setStartDate] = useState("");
+  const [startDate, setStartDate] = useState(initialStartDate);
   const [endDate, setEndDate] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);

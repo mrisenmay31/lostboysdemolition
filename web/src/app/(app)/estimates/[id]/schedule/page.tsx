@@ -22,6 +22,11 @@ import { ScheduleEstimateForm } from "./ScheduleEstimateForm";
  *
  * `dynamic = "force-dynamic"`: same reasoning as every other data-reading
  * route under (app) — see [id]/page.tsx's matching comment.
+ *
+ * `initialStartDate` (estimate redesign, Session 18, 2026-09-08, spec §4):
+ * prefills the form's start date from the estimate's `requested_start_date`
+ * (the customer's Step-1 requested date) — the end date is left blank,
+ * since the redesign never asks for a requested end date.
  */
 export const dynamic = "force-dynamic";
 
@@ -115,7 +120,10 @@ export default async function ScheduleEstimatePage({
           {estimate.client_name ?? "—"}
         </p>
       </header>
-      <ScheduleEstimateForm estimateId={estimate.id} />
+      <ScheduleEstimateForm
+        estimateId={estimate.id}
+        initialStartDate={estimate.requested_start_date ?? ""}
+      />
       <Link href={`/estimates/${estimate.id}`} className="text-center text-sm font-medium underline">
         Back to estimate
       </Link>
