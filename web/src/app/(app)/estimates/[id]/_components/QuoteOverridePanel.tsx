@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { useEstimator } from "@/app/(app)/EstimatorChip";
+import { Button, Card, Field, Input, Textarea } from "@/components/ui";
+import { currency2 } from "@/lib/format";
 import { validateQuoteOverride } from "@/lib/estimates/validate";
-import { fieldInputClass, fieldTextareaClass } from "../../_components/Field";
 import { updateQuoteAction } from "../../actions";
 
 interface QuoteOverridePanelProps {
@@ -13,9 +14,16 @@ interface QuoteOverridePanelProps {
   quoteOverrideReason: string | null;
 }
 
-const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
-
 /**
+ * Lost Boys Demolition — web app — estimate redesign, Session 18, 2026-09-08
+ * (plan Task P2 — restyle only; props/actions/logic unchanged from the
+ * pre-redesign component, aside from swapping the old
+ * `../../_components/Field`'s `fieldInputClass`/`fieldTextareaClass`
+ * string constants for the new `Input`/`Textarea`/`Field` primitives —
+ * that old module lives under `estimates/_components/` (a sibling lane's
+ * file), so this lane can't touch it, but nothing here still depends on
+ * it either now).
+ *
  * Quoted-price block (Task 11b binding carry #4). Read-only by default,
  * showing the calculated total_bid unless Dane has already overridden it.
  * Editing away from total_bid REVEALS a REQUIRED reason field — enforced
@@ -112,98 +120,80 @@ export function QuoteOverridePanel({
 
   if (!editing) {
     return (
-      <section className="flex flex-col gap-2 rounded-lg border border-zinc-300 p-3 dark:border-zinc-700">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-          Quoted price
-        </h2>
-        <p className="text-lg font-semibold">
-          {currency.format(quotedPrice ?? totalBid)}
+      <Card title="Quoted price">
+        <p className="m-0 text-lg font-semibold text-ink">
+          {currency2(quotedPrice ?? totalBid)}
           {quotedPrice !== null ? (
-            <span className="ml-2 text-xs font-normal text-zinc-500 dark:text-zinc-400">
-              (bid {currency.format(totalBid)})
+            <span className="ml-2 text-xs font-normal text-muted">
+              (bid {currency2(totalBid)})
             </span>
           ) : null}
         </p>
         {quotedPrice !== null && quoteOverrideReason ? (
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">Reason: {quoteOverrideReason}</p>
+          <p className="m-0 text-xs text-muted">Reason: {quoteOverrideReason}</p>
         ) : null}
-        <button
-          type="button"
-          onClick={startEditing}
-          className="h-10 w-fit rounded-lg border border-zinc-300 px-4 text-sm font-medium dark:border-zinc-700"
-        >
+        <Button variant="secondary" size="md" onClick={startEditing} className="w-fit">
           Edit quoted price
-        </button>
-      </section>
+        </Button>
+      </Card>
     );
   }
 
   return (
-    <section className="flex flex-col gap-3 rounded-lg border border-zinc-300 p-3 dark:border-zinc-700">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-        Quoted price
-      </h2>
-      <label className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium">Price</span>
-        <input
+    <Card title="Quoted price">
+      <Field label="Price" htmlFor="quote-price" hint={`Calculated bid: ${currency2(totalBid)}`}>
+        <Input
+          id="quote-price"
           type="text"
           inputMode="decimal"
           value={priceRaw}
           onChange={(e) => setPriceRaw(e.target.value)}
-          className={fieldInputClass}
         />
-        <span className="text-xs text-zinc-500 dark:text-zinc-400">
-          Calculated bid: {currency.format(totalBid)}
-        </span>
-      </label>
+      </Field>
       {needsReason ? (
-        <label className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium">Reason (required)</span>
-          <textarea
+        <Field label="Reason (required)" htmlFor="quote-reason">
+          <Textarea
+            id="quote-reason"
             rows={2}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             required
-            className={fieldTextareaClass}
           />
-        </label>
+        </Field>
       ) : null}
       {error ? (
-        <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-xs font-semibold text-danger">
           {error}
         </p>
       ) : null}
       <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={saving}
-          className="h-10 flex-1 rounded-lg bg-zinc-900 text-sm font-semibold text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
-        >
+        <Button variant="primary" size="md" onClick={handleSave} disabled={saving} className="flex-1">
           {saving ? "Saving…" : "Save"}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="secondary"
+          size="md"
           onClick={() => {
             setEditing(false);
             setError(null);
           }}
           disabled={saving}
-          className="h-10 flex-1 rounded-lg border border-zinc-300 text-sm font-semibold disabled:opacity-60 dark:border-zinc-700"
+          className="flex-1"
         >
           Cancel
-        </button>
+        </Button>
         {quotedPrice !== null ? (
-          <button
-            type="button"
+          <Button
+            variant="danger"
+            size="md"
             onClick={handleClear}
             disabled={saving}
-            className="h-10 flex-1 rounded-lg border border-zinc-300 text-sm font-semibold text-red-600 disabled:opacity-60 dark:border-zinc-700 dark:text-red-400"
+            className="flex-1"
           >
             Clear override
-          </button>
+          </Button>
         ) : null}
       </div>
-    </section>
+    </Card>
   );
 }

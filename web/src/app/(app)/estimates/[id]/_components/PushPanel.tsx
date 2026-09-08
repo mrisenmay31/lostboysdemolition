@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { Button, Card } from "@/components/ui";
 import type { GhlPushStateRow } from "@/lib/estimates/types";
 import { pushEstimateAction } from "../../actions";
 
@@ -26,6 +27,11 @@ const DOC_LABEL: Record<string, string> = {
 };
 
 /**
+ * Lost Boys Demolition — web app — estimate redesign, Session 18, 2026-09-08
+ * (plan Task P2 — restyle only; props/actions/logic, including
+ * `formatTimestamp`'s exact display format, unchanged from the
+ * pre-redesign component).
+ *
  * GHL push status + Push/Retry (Task 11b binding carry #6). Reads the
  * persisted `ghl_push_state` row for the durable status (survives a page
  * reload); the button calls `pushEstimateAction` (a plain server action —
@@ -77,55 +83,46 @@ export function PushPanel({
   }
 
   return (
-    <section className="flex flex-col gap-2 rounded-lg border border-zinc-300 p-3 dark:border-zinc-700">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-        GHL push
-      </h2>
-
+    <Card title="GHL push">
       {isPathB ? (
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+        <p className="m-0 text-xs text-muted">
           Record-only (Path B) — pricing fields still push to the GHL opportunity, but no
           customer-facing proposal doc is created.
         </p>
       ) : null}
       {!hasClientEmail || !hasClientPhone ? (
-        <p className="text-xs text-amber-700 dark:text-amber-400">
+        <p className="m-0 text-xs text-warning">
           Missing client email/phone — the proposal doc will be skipped until both are on file.
         </p>
       ) : null}
 
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-zinc-600 dark:text-zinc-400">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-muted">
         <dt>Fields pushed</dt>
-        <dd>{formatTimestamp(pushState?.fields_pushed_at ?? null)}</dd>
+        <dd className="m-0">{formatTimestamp(pushState?.fields_pushed_at ?? null)}</dd>
         <dt>Doc pushed</dt>
-        <dd>{formatTimestamp(pushState?.doc_pushed_at ?? null)}</dd>
+        <dd className="m-0">{formatTimestamp(pushState?.doc_pushed_at ?? null)}</dd>
         <dt>Attempts</dt>
-        <dd>{pushState?.attempts ?? 0}</dd>
+        <dd className="m-0">{pushState?.attempts ?? 0}</dd>
         {pushState?.last_error ? (
           <>
-            <dt className="text-red-600 dark:text-red-400">Last error</dt>
-            <dd className="text-red-600 dark:text-red-400">{pushState.last_error}</dd>
+            <dt className="text-danger">Last error</dt>
+            <dd className="m-0 text-danger">{pushState.last_error}</dd>
           </>
         ) : null}
       </dl>
 
       {lastRunSummary ? (
-        <p className="text-xs font-medium text-zinc-700 dark:text-zinc-300">{lastRunSummary}</p>
+        <p className="m-0 text-xs font-semibold text-ink">{lastRunSummary}</p>
       ) : null}
       {lastRunError ? (
-        <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-xs font-semibold text-danger">
           {lastRunError}
         </p>
       ) : null}
 
-      <button
-        type="button"
-        onClick={handlePush}
-        disabled={pending}
-        className="h-10 w-fit rounded-lg border border-zinc-300 px-4 text-sm font-medium disabled:opacity-60 dark:border-zinc-700"
-      >
+      <Button variant="secondary" size="md" onClick={handlePush} disabled={pending} className="w-fit">
         {pending ? "Pushing…" : hasPushedBefore ? "Retry push" : "Push to GHL"}
-      </button>
-    </section>
+      </Button>
+    </Card>
   );
 }

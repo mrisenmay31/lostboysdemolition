@@ -9,6 +9,8 @@ import { useEstimator } from "@/app/(app)/EstimatorChip";
 // instant a Client Component (this file) imports anything from it, even
 // a pure re-exported function. See acceptancePresentation.ts's header.
 import { resolveAcceptancePresentation } from "@/lib/estimates/acceptancePresentation";
+import { Button, Card, Field, Input, Textarea } from "@/components/ui";
+import { currency2 } from "@/lib/format";
 import type {
   EstimateAcceptanceStateRow,
   EstimatePresentationRow,
@@ -35,7 +37,19 @@ interface CommercialLifecyclePanelProps {
 
 const AUTHORIZATION_METHODS = ["signature", "email", "text", "verbal", "other"] as const;
 
+const SELECT_CLASS =
+  "h-[48px] w-full rounded-[11px] border border-line bg-surface px-3 text-[16px] text-ink focus:border-accent focus:outline-none";
+
 /**
+ * Lost Boys Demolition — web app — estimate redesign, Session 18, 2026-09-08
+ * (plan Task P2 — restyle only; every prop, action, and piece of state
+ * logic below is unchanged from the pre-redesign component). `<select>`
+ * elements have no dedicated primitive in the locked interface set
+ * (Button/Field/Input/Textarea/SegmentedControl/ChipGroup/Card/Pill/
+ * Banner/TotalBand/Stepper) — styled by hand with the same token classes
+ * `Input` uses, via the shared `SELECT_CLASS` constant, so a native
+ * `<select>` reads as part of the same visual system.
+ *
  * Present / Record acceptance / Reverse acceptance controls (Phase 1, v2
  * Task 2 lane 2d). Follows the same pattern as StatusActions/
  * QuoteOverridePanel: a "use client" component owning its own small form
@@ -193,13 +207,9 @@ export function CommercialLifecyclePanel({
     : null;
 
   return (
-    <section className="flex flex-col gap-3 rounded-lg border border-zinc-300 p-3 dark:border-zinc-700">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-        Commercial lifecycle
-      </h2>
-
+    <Card title="Commercial lifecycle">
       {presentation ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="m-0 text-sm text-muted">
           Presented via {presentation.presented_via} by {presentation.presented_by_name} on{" "}
           {new Date(presentation.presented_at).toLocaleString()}.
         </p>
@@ -210,29 +220,24 @@ export function CommercialLifecyclePanel({
         // in the first place — a stale tab on a revised version, with the
         // family still accepted elsewhere, would otherwise show a working
         // "Mark as presented" button that always throws when clicked.
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="m-0 text-sm text-muted">
           This family&apos;s active acceptance belongs to a different version — reverse it below before presenting
           this one.
         </p>
       ) : (
-        <button
-          type="button"
-          onClick={handlePresent}
-          disabled={pending}
-          className="h-10 w-fit rounded-lg border border-zinc-300 px-4 text-sm font-medium disabled:opacity-60 dark:border-zinc-700"
-        >
+        <Button variant="secondary" size="md" onClick={handlePresent} disabled={pending} className="w-fit">
           {pending ? "Presenting…" : "Mark as presented"}
-        </button>
+        </Button>
       )}
 
       {acceptedThisVersion || acceptedOtherVersion ? (
         <div className="flex flex-col gap-2">
-          <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
+          <p className="m-0 text-sm font-semibold text-success">
             {acceptedThisVersion
               ? "Accepted (this version)"
               : `Accepted — v${acceptedElsewhereVersion?.version ?? "?"}`}
             {acceptanceState?.accepted_price !== null && acceptanceState?.accepted_price !== undefined
-              ? ` — ${new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(acceptanceState.accepted_price)}`
+              ? ` — ${currency2(acceptanceState.accepted_price)}`
               : ""}
           </p>
           {/* Fix round F3: the dead end this closes — after a revise, THIS
@@ -240,11 +245,11 @@ export function CommercialLifecyclePanel({
               on a different version. Name/link it rather than showing a
               Reverse control with no context for what it targets. */}
           {acceptedOtherVersion ? (
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            <p className="m-0 text-xs text-muted">
               This family&apos;s active acceptance belongs to{" "}
               <Link
                 href={`/estimates/${presentationInfo.reverseTargetEstimateId}`}
-                className="font-medium underline"
+                className="font-semibold text-accent underline-offset-2 hover:underline"
               >
                 v{acceptedElsewhereVersion?.version ?? "…"}
               </Link>
@@ -253,72 +258,67 @@ export function CommercialLifecyclePanel({
           ) : null}
           {reversing ? (
             <div className="flex flex-col gap-2">
-              <label className="flex flex-col gap-1.5">
-                <span className="text-sm font-medium">Reverse to</span>
+              <Field label="Reverse to" htmlFor="reverse-destination">
                 <select
+                  id="reverse-destination"
                   value={destination}
                   onChange={(e) => setDestination(e.target.value as "quote_sent" | "closed_lost")}
-                  className="h-11 w-full rounded-lg border border-zinc-300 px-3 text-base dark:border-zinc-700 dark:bg-zinc-900"
+                  className={SELECT_CLASS}
                 >
                   <option value="quote_sent">Quote Sent</option>
                   <option value="closed_lost">Closed Lost (Declined)</option>
                 </select>
-              </label>
-              <label className="flex flex-col gap-1.5">
-                <span className="text-sm font-medium">Reason (required)</span>
-                <textarea
+              </Field>
+              <Field label="Reason (required)" htmlFor="reverse-reason">
+                <Textarea
+                  id="reverse-reason"
                   rows={2}
                   value={reversalReason}
                   onChange={(e) => setReversalReason(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-base dark:border-zinc-700 dark:bg-zinc-900"
                 />
-              </label>
+              </Field>
               <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={handleReverse}
-                  disabled={pending}
-                  className="h-10 flex-1 rounded-lg bg-zinc-900 text-sm font-semibold text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
-                >
+                <Button variant="primary" size="md" onClick={handleReverse} disabled={pending} className="flex-1">
                   {pending ? "Reversing…" : "Confirm reversal"}
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="md"
                   onClick={() => setReversing(false)}
                   disabled={pending}
-                  className="h-10 flex-1 rounded-lg border border-zinc-300 text-sm font-semibold disabled:opacity-60 dark:border-zinc-700"
+                  className="flex-1"
                 >
                   Cancel
-                </button>
+                </Button>
               </div>
             </div>
           ) : (
-            <button
-              type="button"
+            <Button
+              variant="danger"
+              size="md"
               onClick={() => setReversing(true)}
-              className="h-10 w-fit rounded-lg border border-zinc-300 px-4 text-sm font-medium text-red-600 dark:border-zinc-700 dark:text-red-400"
+              className="w-fit"
             >
               Reverse acceptance
-            </button>
+            </Button>
           )}
         </div>
       ) : (
         <div className="flex flex-col gap-2">
-          <label className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium">Customer contact name</span>
-            <input
+          <Field label="Customer contact name" htmlFor="accept-contact-name">
+            <Input
+              id="accept-contact-name"
               type="text"
               value={customerContactName}
               onChange={(e) => setCustomerContactName(e.target.value)}
-              className="h-11 w-full rounded-lg border border-zinc-300 px-3 text-base dark:border-zinc-700 dark:bg-zinc-900"
             />
-          </label>
-          <label className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium">Authorization method</span>
+          </Field>
+          <Field label="Authorization method" htmlFor="accept-method">
             <select
+              id="accept-method"
               value={method}
               onChange={(e) => setMethod(e.target.value as (typeof AUTHORIZATION_METHODS)[number])}
-              className="h-11 w-full rounded-lg border border-zinc-300 px-3 text-base dark:border-zinc-700 dark:bg-zinc-900"
+              className={SELECT_CLASS}
             >
               {AUTHORIZATION_METHODS.map((m) => (
                 <option key={m} value={m}>
@@ -326,40 +326,29 @@ export function CommercialLifecyclePanel({
                 </option>
               ))}
             </select>
-          </label>
-          <label className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium">Note</span>
-            <textarea
-              rows={2}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-base dark:border-zinc-700 dark:bg-zinc-900"
-            />
-          </label>
-          <button
-            type="button"
-            onClick={handleAccept}
-            disabled={pending}
-            className="h-10 w-fit rounded-lg bg-zinc-900 px-4 text-sm font-semibold text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
-          >
+          </Field>
+          <Field label="Note" htmlFor="accept-note">
+            <Textarea id="accept-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+          </Field>
+          <Button variant="primary" size="md" onClick={handleAccept} disabled={pending} className="w-fit">
             {pending ? "Recording…" : "Record acceptance"}
-          </button>
+          </Button>
         </div>
       )}
 
       {/* Fix round F2: non-blocking notice — the action DID succeed (the
           DB write is durable), only the follow-on GHL stage move failed. */}
       {warning ? (
-        <p role="status" className="text-xs font-medium text-amber-700 dark:text-amber-400">
+        <p role="status" className="m-0 text-xs font-semibold text-warning">
           {warning}
         </p>
       ) : null}
 
       {error ? (
-        <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-xs font-semibold text-danger">
           {error}
         </p>
       ) : null}
-    </section>
+    </Card>
   );
 }

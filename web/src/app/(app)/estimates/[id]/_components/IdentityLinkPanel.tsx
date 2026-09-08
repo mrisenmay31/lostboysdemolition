@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useEstimator } from "@/app/(app)/EstimatorChip";
+import { Button, Card } from "@/components/ui";
 import type { ClientType, EstimateIdentityLinkRow } from "@/lib/estimates/types";
 import { findContactMatchesAction, linkEstimateIdentityAction } from "../../actions";
 import type { ContactCreationFields } from "@/lib/estimates/commercialLifecycle";
@@ -84,6 +85,12 @@ function deriveContactCreationFields(input: {
 }
 
 /**
+ * Lost Boys Demolition — web app — estimate redesign, Session 18, 2026-09-08
+ * (plan Task P2 — restyle only; every prop, action, and piece of state
+ * logic below — including `contactLabel`/`splitPersonName`/
+ * `deriveContactCreationFields` — is unchanged from the pre-redesign
+ * component).
+ *
  * App-first identity search + link (Phase 1, v2 Task 2 lane 2d). Only
  * rendered when this estimate's family has no GHL identity link yet — the
  * GHL-first entry point (`/estimates/new?ghlOpportunityId=`) links
@@ -193,40 +200,29 @@ export function IdentityLinkPanel({
 
   if (identityLink) {
     return (
-      <section className="flex flex-col gap-1 rounded-lg border border-zinc-300 p-3 dark:border-zinc-700">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-          GHL identity
-        </h2>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+      <Card title="GHL identity">
+        <p className="m-0 text-sm text-muted">
           Linked to opportunity {identityLink.ghl_opportunity_id} (contact {identityLink.ghl_contact_id})
           by {identityLink.linked_by_name}.
         </p>
-      </section>
+      </Card>
     );
   }
 
   return (
-    <section className="flex flex-col gap-3 rounded-lg border border-zinc-300 p-3 dark:border-zinc-700">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-        GHL identity
-      </h2>
-      <p className="text-sm text-zinc-500 dark:text-zinc-400">
+    <Card title="GHL identity">
+      <p className="m-0 text-sm text-muted">
         Not yet linked to a GHL contact/opportunity — presenting or accepting this estimate won&apos;t
         move anything in GHL until it is.
       </p>
-      <button
-        type="button"
-        onClick={handleSearch}
-        disabled={searching}
-        className="h-10 w-fit rounded-lg border border-zinc-300 px-4 text-sm font-medium disabled:opacity-60 dark:border-zinc-700"
-      >
+      <Button variant="secondary" size="md" onClick={handleSearch} disabled={searching} className="w-fit">
         {searching ? "Searching…" : "Search GHL"}
-      </button>
+      </Button>
 
       {candidates ? (
         <div className="flex flex-col gap-2">
           {candidates.length === 0 ? (
-            <p className="text-sm text-zinc-500 dark:text-zinc-400">No matching contacts found.</p>
+            <p className="m-0 text-sm text-muted">No matching contacts found.</p>
           ) : (
             <>
               {/* Known limitation (fix round F8, not fixed this round): tapping
@@ -240,43 +236,38 @@ export function IdentityLinkPanel({
                   already supports it via EstimateIdentitySelection.
                   ghlOpportunityId (@/lib/ghl/prefill.ts), this panel just
                   never sets it to anything but null. */}
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              <p className="m-0 text-xs text-muted">
                 Linking a contact below always creates a NEW GHL opportunity — picking an
                 existing opportunity isn&apos;t supported yet.
               </p>
-              <ul className="flex flex-col gap-2">
+              <ul className="m-0 flex list-none flex-col gap-2 p-0">
                 {candidates.map((contact) => (
                   <li key={contact.id}>
                     <button
                       type="button"
                       onClick={() => handleLinkExisting(contact)}
                       disabled={linking}
-                      className="flex h-11 w-full items-center justify-between rounded-lg border border-zinc-300 px-3 text-sm disabled:opacity-60 dark:border-zinc-700"
+                      className="flex h-[44px] w-full items-center justify-between rounded-[11px] border border-line bg-surface px-3 text-sm text-ink disabled:opacity-60"
                     >
                       <span>{contactLabel(contact)}</span>
-                      <span className="text-xs text-zinc-500 dark:text-zinc-400">Link</span>
+                      <span className="text-xs text-muted">Link</span>
                     </button>
                   </li>
                 ))}
               </ul>
             </>
           )}
-          <button
-            type="button"
-            onClick={handleCreateNew}
-            disabled={linking}
-            className="h-10 w-fit rounded-lg border border-zinc-300 px-4 text-sm font-medium disabled:opacity-60 dark:border-zinc-700"
-          >
+          <Button variant="secondary" size="md" onClick={handleCreateNew} disabled={linking} className="w-fit">
             {linking ? "Creating…" : "Create new contact + opportunity"}
-          </button>
+          </Button>
         </div>
       ) : null}
 
       {error ? (
-        <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-xs font-semibold text-danger">
           {error}
         </p>
       ) : null}
-    </section>
+    </Card>
   );
 }
