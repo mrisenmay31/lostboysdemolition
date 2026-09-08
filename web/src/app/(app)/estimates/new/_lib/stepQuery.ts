@@ -86,3 +86,49 @@ export function clampStep(n: number): WizardStep {
 export function canSaveDraft(mode: "create" | "revise"): boolean {
   return mode === "create";
 }
+
+/**
+ * W fix round 4 (2026-09-08, task-W-review-3.md Breakage #1) — the URL-writer
+ * decision, extracted so the branch that used to live inline in
+ * `EstimateWizard.tsx`'s sync effect is testable without jsdom.
+ *
+ * `"navigate"` — the wizard is on `/estimates/new` (or any non-drafts path)
+ * in create mode and a draft id now exists, so the address the browser is
+ * showing is WRONG for the state the wizard is in: the one-time draft-route
+ * flip is owed. The caller fires `router.replace('/estimates/drafts/<id>?step=<n>')`.
+ * This is deliberately re-decided on EVERY step/draftId change while the
+ * condition holds — including renders that land while an earlier
+ * `router.replace` is still in flight (the drafts route is `force-dynamic`,
+ * so that window is a full server render). Next's action queue treats a
+ * second ACTION_NAVIGATE as last-wins — it discards the earlier pending
+ * navigation and runs the newer one (`next/dist/client/components/app-router-instance.js:147-153`)
+ * — so the newer replace simply carries the newer `?step=` into the remount.
+ * The alternative (a `flippedRef` that falls through to
+ * `window.history.replaceState` during that window) is what round 3 shipped
+ * and it CANCELS the flip outright; see `EstimateWizard.tsx`'s invariant.
+ *
+ * `"sync"` — ordinary `?step=` bookkeeping via `window.history.replaceState`
+ * on a path that already matches the route the wizard is mounted on: a
+ * resumed draft (`/estimates/drafts/<id>`), revise mode (which can never own
+ * a draft id — see `canSaveDraft`), and `/estimates/new` before any draft
+ * save. In all three there is no navigation of this component's own making
+ * that a `replaceState`-triggered ACTION_RESTORE could discard.
+ *
+ * There is deliberately NO third "write nothing" outcome: under the ruling
+ * every render either owes the flip or owes a step sync, and a variant no
+ * branch can return would be dead code.
+ */
+export type UrlWriter = "navigate" | "sync";
+
+export function chooseUrlWriter(input: {
+  mode: "create" | "revise";
+  draftId: string | null;
+  pathname: string;
+}): UrlWriter {
+  const flipOwed =
+    canSaveDraft(input.mode) &&
+    input.draftId !== null &&
+    input.draftId !== "" &&
+    !input.pathname.startsWith("/estimates/drafts/");
+  return flipOwed ? "navigate" : "sync";
+}

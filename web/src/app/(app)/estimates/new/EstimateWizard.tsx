@@ -17,7 +17,13 @@ import type { EstimatePrefill } from "@/lib/ghl/prefill";
 import type { GhlFirstIdentity } from "../actions";
 import { createEstimateAction, newVersionAction, pushEstimateAction, saveDraftAction } from "../actions";
 import { createWizardReducer, initialReducerState } from "./_lib/wizardReducer";
-import { canSaveDraft, mergeStepQuery, resolveInitialStep, type WizardStep } from "./_lib/stepQuery";
+import {
+  canSaveDraft,
+  chooseUrlWriter,
+  mergeStepQuery,
+  resolveInitialStep,
+  type WizardStep,
+} from "./_lib/stepQuery";
 import { describeMissing, nextStepLabel, STEP_NAMES } from "./_lib/stepLabels";
 import { reconcileUntouchedPrices } from "./_lib/reconcilePrices";
 import { JobStep } from "./_steps/JobStep";
@@ -66,10 +72,13 @@ import { SuccessScreen } from "./_components/SuccessScreen";
  * `new/page.tsx`'s fresh props on every draft save after the first,
  * losing "Saved · time", in-flight keystrokes, and scroll position.
  * Fixed by making the flip a real navigation: `router.replace(
- * \`/estimates/drafts/<id>?step=<n>\`, { scroll: false })`, fired exactly
- * ONCE, the moment `reducerState.draftId` first transitions to non-null
- * while the browser is still on a path that doesn't already start with
- * `/estimates/drafts/`. This DOES cause one deliberate remount (a fresh
+ * \`/estimates/drafts/<id>?step=<n>\`, { scroll: false })`, fired the
+ * moment `reducerState.draftId` first transitions to non-null while the
+ * browser is still on a path that doesn't already start with
+ * `/estimates/drafts/` (amended round 4: it is RE-FIRED, last-wins, on
+ * every step change that lands before that navigation commits — see the
+ * INVARIANT block below; "exactly once" was round 3's `flippedRef`, which
+ * is gone). This DOES cause one deliberate remount (a fresh
  * `drafts/[id]/page.tsx` render) — an ACCEPTED consequence, not a bug:
  * `drafts/[id]/page.tsx` passes `initialDraftSavedAt={row.updated_at}`
  * back into this component so the remount shows "Saved · <time>"
@@ -93,6 +102,41 @@ import { SuccessScreen } from "./_components/SuccessScreen";
  * `mode="revise"` (`canSaveDraft`, `_lib/stepQuery.ts`) and
  * `handleSaveDraft` is a guaranteed no-op there too, so a stray call
  * can't silently mint a duplicate v1 alongside the real revise chain.
+ *
+ * ══ INVARIANT (W fix round 4, 2026-09-08 — task-W-review-3.md) ══
+ * THIS COMPONENT NEVER CALLS `window.history.replaceState` WHILE A
+ * NAVIGATION IT STARTED MAY STILL BE PENDING.
+ *
+ * Next 16's App Router PATCHES `window.history.replaceState`
+ * (`next/dist/client/components/app-router.js:268-279`): any non-internal
+ * call carrying a `url` runs `applyUrlFromHistoryPushReplace` (`:237-247`),
+ * which dispatches `ACTION_RESTORE`. A RESTORE (like a NAVIGATE) arriving
+ * while the action queue has something pending marks that pending action
+ * `discarded = true` (`app-router-instance.js:147-153`), and `runAction`'s
+ * `handleResult` (`:80-93`) then never applies its state. So a
+ * `replaceState` fired while our own `router.replace` is in flight does not
+ * merely race it — it CANCELS it. `router.replace` sets `pending`
+ * synchronously (`:75-77`) and the drafts route is `force-dynamic`, so that
+ * in-flight window is a full server render — plenty of time for a
+ * "Save as draft, then tap Next" gesture to land inside it.
+ *
+ * Two consequences, both implemented below:
+ *  1. The sync effect re-decides via `chooseUrlWriter` on EVERY step/draftId
+ *     change: while the flip is owed it re-fires `router.replace` (Next's
+ *     queue is last-wins, so the newer navigation carries the newer `?step=`
+ *     into the remount) and NEVER falls through to `replaceState`. Round 3's
+ *     `flippedRef` did exactly that fall-through and silently killed the
+ *     ruled one-time flip for the rest of the mount; it is gone.
+ *  2. `handleNewEstimate` on the drafts route navigates to `/estimates/new`
+ *     and RETURNS — it does not dispatch `RESET`, because `RESET` changes
+ *     `step` and `draftId`, which re-runs the sync effect on the next commit
+ *     and (with `draftId` now null) would `replaceState` the navigation away.
+ *     The navigation mounts a fresh `EstimateWizard` from `new/page.tsx`
+ *     with fresh refs and `initialWizardState` — a stronger reset than the
+ *     dispatch it replaces.
+ *
+ * Any future effect in this component that syncs the URL on another
+ * dependency must honour the same invariant.
  */
 export interface EstimateWizardProps {
   ratesConfig: RatesConfig;
@@ -164,39 +208,33 @@ export function EstimateWizard({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<string[]>([]);
 
-  // W fix round 3, Minor B (task-W-review-2.md): the drafts route is
-  // `force-dynamic` (live rates + scope_library + the draft row), so the
-  // `router.replace` navigation below has a real, non-instant in-flight
-  // window — `pathname` (from `usePathname()`) doesn't update until that
-  // navigation COMMITS. A Back/Next tap during that window would otherwise
-  // dispatch a second `SET_STEP` and re-run this effect while `pathname`
-  // still reads `/estimates/new`, firing a SECOND `router.replace` (same
-  // destination, last-wins — benign, but sloppy). This ref makes the flip
-  // fire at most once per mount regardless of how many renders land in
-  // that window.
-  const flippedRef = useRef(false);
-
-  // W fix round 2 (item 2): the ONE-TIME draft-route flip is a real
-  // navigation (`router.replace`), never a fake URL-bar rewrite — see the
-  // module doc comment for the full "why". It fires exactly once, the
-  // render `reducerState.draftId` first goes non-null while the browser
-  // is still on a path that doesn't already start with
-  // `/estimates/drafts/` (i.e. only ever from the bare `/estimates/new`
-  // create flow — `canSaveDraft(mode)` already keeps `draftId` from ever
-  // going non-null in revise mode). On EVERY other render — including
-  // every subsequent render on THIS SAME mount once the flip has
-  // happened, and the whole lifetime of a wizard that started life
-  // already on `/estimates/drafts/<id>` (a resumed draft) — this is
-  // ordinary step-only `?step=` sync via `history.replaceState`, which
-  // never talks to the router and so never causes a re-render.
+  // W fix round 2 (item 2): the draft-route flip is a real navigation
+  // (`router.replace`), never a fake URL-bar rewrite — see the module doc
+  // comment for the full "why".
+  //
+  // W fix round 4 (task-W-review-3.md Breakage #1): the decision of WHICH
+  // writer runs is `chooseUrlWriter` (`_lib/stepQuery.ts`, pure + tested).
+  // While the flip is owed — create mode, a draft id exists, and the
+  // browser is not yet on `/estimates/drafts/` — this effect fires
+  // `router.replace` EVERY time it runs, including runs that land inside
+  // an earlier replace's in-flight window (the drafts route is
+  // `force-dynamic`, so that window is a full server render, and
+  // "Save as draft" → "Next" is a natural two-tap gesture). Next's action
+  // queue is last-wins for navigations, so the newer replace discards the
+  // older pending one and carries the newer `?step=` into the remount.
+  //
+  // Round 3's `flippedRef` (removed) made the second run fall through to
+  // `window.history.replaceState` instead — which, per the module
+  // invariant, dispatches ACTION_RESTORE and CANCELS the pending flip, so
+  // the ruled one-time flip silently never happened for the rest of the
+  // mount (URL back on `/estimates/new`, router tree agreeing, `draftId`
+  // set, no path left to re-fire from). The `"sync"` branch below is
+  // therefore only ever reached on a path that already matches the route
+  // this wizard is mounted on, where no navigation of ours can be pending:
+  // a resumed draft, revise mode, or `/estimates/new` before any save.
   useEffect(() => {
-    if (
-      canSaveDraft(mode) &&
-      reducerState.draftId &&
-      !flippedRef.current &&
-      !pathname.startsWith("/estimates/drafts/")
-    ) {
-      flippedRef.current = true;
+    const writer = chooseUrlWriter({ mode, draftId: reducerState.draftId, pathname });
+    if (writer === "navigate") {
       router.replace(`/estimates/drafts/${reducerState.draftId}?step=${reducerState.step}`, {
         scroll: false,
       });
@@ -349,9 +387,6 @@ export function EstimateWizard({
   }
 
   function handleNewEstimate() {
-    setSavedResult(null);
-    setSaveError(null);
-    setFieldErrors([]);
     // W fix round 3, Minor C (task-W-review-2.md): round 2's own comment
     // here ("the browser is already on the bare /estimates/new path
     // whenever this runs") OVERSTATED the accepted consequence — that
@@ -361,18 +396,30 @@ export function EstimateWizard({
     // `draftWarning`, never thrown), `promoted_estimate_id` stays null, the
     // drafts page re-renders WITHOUT redirecting, and THIS SAME component
     // instance renders `SuccessScreen` while still sitting on
-    // `/estimates/drafts/<old-draft-id>`. Without this branch, "New
+    // `/estimates/drafts/<old-draft-id>`. Without a branch here, "New
     // estimate" would reset the wizard's DATA but leave the URL on the OLD
-    // draft's path — the flip effect above never re-fires (pathname
-    // already starts with `/estimates/drafts/`), so the next "Save as
-    // draft" would silently create a NEW draft while the address bar keeps
-    // showing the OLD one, and a reload would resume the wrong draft.
-    // `flippedRef` is reset too, so a LATER "Save as draft" in this same
-    // continuing session can flip again once its own new draftId lands.
+    // draft's path, so the next "Save as draft" would create a NEW draft
+    // while the address bar kept showing the OLD one and a reload would
+    // resume the wrong draft.
+    //
+    // W fix round 4 (task-W-review-3.md Breakage #2): round 3 navigated AND
+    // then dispatched `RESET` — but `RESET` changes `step` (4 → 1) and
+    // `draftId` (old → null), so the sync effect re-ran on the very next
+    // commit, took its non-flip branch (draftId null) and called
+    // `window.history.replaceState`, which per the module invariant
+    // dispatches ACTION_RESTORE and DISCARDED the navigation. The fix is to
+    // navigate and RETURN: no `RESET`, no `setSavedResult(null)`. The
+    // navigation mounts a brand-new `EstimateWizard` from `new/page.tsx`
+    // with fresh refs and a fresh `initialWizardState` — a stronger reset
+    // than the dispatch — and the success screen stays on screen until that
+    // navigation commits instead of flashing an empty wizard on the old URL.
     if (pathname.startsWith("/estimates/drafts/")) {
-      flippedRef.current = false;
       router.replace("/estimates/new");
+      return;
     }
+    setSavedResult(null);
+    setSaveError(null);
+    setFieldErrors([]);
     dispatch({
       type: "RESET",
       data: initialWizardState({

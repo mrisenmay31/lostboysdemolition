@@ -597,8 +597,15 @@ describe("parseWizardState", () => {
 
     it("defaults to null when absent", () => {
       const state = baseState();
-      const { ghlIdentity: _omit, ...withoutIdentity } = state;
-      expect(parseWizardState(JSON.parse(JSON.stringify(withoutIdentity)))?.ghlIdentity).toBeNull();
+      // A JSON replacer returning `undefined` OMITS the key entirely, so the
+      // parsed input genuinely lacks `ghlIdentity` (W fix round 4: the older
+      // `const { ghlIdentity: _omit, ... }` form tripped
+      // `@typescript-eslint/no-unused-vars`, which this config runs with no
+      // `varsIgnorePattern` — the underscore suppresses nothing).
+      const withoutIdentity = JSON.parse(
+        JSON.stringify(state, (k, v) => (k === "ghlIdentity" ? undefined : v)),
+      );
+      expect(parseWizardState(withoutIdentity)?.ghlIdentity).toBeNull();
     });
 
     it("defaults to null when explicitly null", () => {

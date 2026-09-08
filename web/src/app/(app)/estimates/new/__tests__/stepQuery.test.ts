@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { canSaveDraft, clampStep, mergeStepQuery, parseStepParam, resolveInitialStep } from "../_lib/stepQuery";
+import {
+  canSaveDraft,
+  chooseUrlWriter,
+  clampStep,
+  mergeStepQuery,
+  parseStepParam,
+  resolveInitialStep,
+} from "../_lib/stepQuery";
 
 describe("parseStepParam", () => {
   it("parses valid steps", () => {
@@ -95,5 +102,49 @@ describe("canSaveDraft", () => {
   });
   it("disallows drafts in revise mode", () => {
     expect(canSaveDraft("revise")).toBe(false);
+  });
+});
+
+// W fix round 4 (task-W-review-3.md Breakage #1): the URL-writer decision,
+// extracted out of `EstimateWizard.tsx`'s sync effect so the branch that
+// decides between the draft-route flip and ordinary `?step=` bookkeeping is
+// covered without jsdom. The effect calls this helper, so these cases are
+// the real decision, not a restatement of it.
+describe("chooseUrlWriter", () => {
+  it("navigates while the draft-route flip is owed — including mid-flight", () => {
+    // The flip's own in-flight window: `usePathname()` still reads
+    // `/estimates/new` because the (force-dynamic) drafts route hasn't
+    // committed, and a step tap re-runs the effect. It must re-fire
+    // `router.replace` (last-wins), never `history.replaceState`, which
+    // would dispatch ACTION_RESTORE and cancel the pending flip.
+    expect(chooseUrlWriter({ mode: "create", draftId: "d1", pathname: "/estimates/new" })).toBe(
+      "navigate",
+    );
+  });
+
+  it("syncs once the wizard is on the drafts route", () => {
+    expect(
+      chooseUrlWriter({ mode: "create", draftId: "d1", pathname: "/estimates/drafts/d1" }),
+    ).toBe("sync");
+  });
+
+  it("syncs in revise mode", () => {
+    expect(
+      chooseUrlWriter({ mode: "revise", draftId: null, pathname: "/estimates/abc/revise" }),
+    ).toBe("sync");
+    // Defense in depth: even if a draft id somehow reached a revise-mode
+    // wizard, drafts are create-only (`canSaveDraft`) — never flip.
+    expect(
+      chooseUrlWriter({ mode: "revise", draftId: "d1", pathname: "/estimates/abc/revise" }),
+    ).toBe("sync");
+  });
+
+  it("syncs on /estimates/new before any draft exists", () => {
+    expect(chooseUrlWriter({ mode: "create", draftId: null, pathname: "/estimates/new" })).toBe(
+      "sync",
+    );
+    expect(chooseUrlWriter({ mode: "create", draftId: "", pathname: "/estimates/new" })).toBe(
+      "sync",
+    );
   });
 });
