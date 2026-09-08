@@ -240,10 +240,18 @@ export function EstimateWizard({
       });
       return;
     }
-    const nextSearch = mergeStepQuery(searchParams.toString(), reducerState.step);
+    // Final fix wave (Session 20, 2026-09-08, final-review.md Minor #9):
+    // strip the GHL-first identity params exactly when the reducer's own
+    // `ghlIdentity` is null — true from the start on an ordinary mount,
+    // and true again the moment "New estimate" dispatches RESET (which
+    // already nulls `ghlIdentity`, see wizardReducer.ts). See
+    // mergeStepQuery's doc comment for the full invariant this keeps.
+    const nextSearch = mergeStepQuery(searchParams.toString(), reducerState.step, {
+      stripGhlIdentity: reducerState.ghlIdentity === null,
+    });
     window.history.replaceState(null, "", `${pathname}${nextSearch}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reducerState.step, reducerState.draftId, mode]);
+  }, [reducerState.step, reducerState.draftId, reducerState.ghlIdentity, mode]);
 
   // W fix round 3, Minor A (task-W-review-2.md): this effect also fires on
   // FIRST MOUNT (every `useEffect` does), which defeats the flip's own

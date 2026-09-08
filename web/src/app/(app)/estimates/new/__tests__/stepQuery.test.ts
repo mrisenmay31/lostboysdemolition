@@ -54,6 +54,37 @@ describe("mergeStepQuery", () => {
   it("drops any existing draft param (I1: /estimates/new never carries ?draft=)", () => {
     expect(mergeStepQuery("step=2&draft=abc-123", 3)).toBe("?step=3");
   });
+
+  // Final fix wave (Session 20, 2026-09-08, final-review.md Minor #9):
+  // opts.stripGhlIdentity — deleted only when explicitly opted in, never
+  // by default, so the C1 regression above (ghlOpportunityId surviving
+  // ordinary step changes) cannot come back for a genuine GHL-first flow.
+  describe("opts.stripGhlIdentity", () => {
+    it("leaves ghlOpportunityId/ghlContactId alone by default (no opts arg)", () => {
+      const result = mergeStepQuery("ghlOpportunityId=opp-1&ghlContactId=con-1", 2);
+      expect(result).toBe("?ghlOpportunityId=opp-1&ghlContactId=con-1&step=2");
+    });
+
+    it("leaves them alone when stripGhlIdentity is explicitly false", () => {
+      const result = mergeStepQuery("ghlOpportunityId=opp-1", 2, { stripGhlIdentity: false });
+      expect(result).toBe("?ghlOpportunityId=opp-1&step=2");
+    });
+
+    it("strips BOTH ghlOpportunityId and ghlContactId when stripGhlIdentity is true", () => {
+      const result = mergeStepQuery("ghlOpportunityId=opp-1&ghlContactId=con-1&foo=bar", 1, {
+        stripGhlIdentity: true,
+      });
+      const params = new URLSearchParams(result.slice(1));
+      expect(params.get("ghlOpportunityId")).toBeNull();
+      expect(params.get("ghlContactId")).toBeNull();
+      expect(params.get("foo")).toBe("bar");
+      expect(params.get("step")).toBe("1");
+    });
+
+    it("is a no-op when those params were never present", () => {
+      expect(mergeStepQuery("foo=bar", 3, { stripGhlIdentity: true })).toBe("?foo=bar&step=3");
+    });
+  });
 });
 
 // W fix 0 (controller ruling, 2026-09-08 — spec §3 Drafts: "opening one

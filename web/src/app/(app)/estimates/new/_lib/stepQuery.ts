@@ -2,8 +2,19 @@
 // Lost Boys Demolition — web app — estimate builder redesign, Session 18,
 // 2026-09-08, plan Task W1 ("Step from `?step=` on first render when
 // valid, else 1; `router.replace` keeps `?step=` in sync (and
-// `?draft=<id>` once a draft exists)"). PURE — no `next/navigation`
-// import here, so this is testable without mounting anything.
+// `?draft=<id>` once a draft exists)") — the brief's ORIGINAL wording,
+// quoted verbatim; the shipped implementation is stricter than that
+// sentence describes. Final fix wave (Session 20, 2026-09-08,
+// final-review.md Minor #11): fix round 1's C1 fix (this file, below)
+// moved ordinary `?step=` bookkeeping onto `window.history.replaceState`
+// — `router.replace` is used for exactly one thing today, the one-time
+// `/estimates/new` -> `/estimates/drafts/<id>` navigation
+// (`chooseUrlWriter`'s `"navigate"` branch) — see `EstimateWizard.tsx`'s
+// module doc comment (the INVARIANT block) for the full reasoning; that
+// distinction is the reason this module exists as pure/side-effect-free
+// helpers a `useEffect` calls, rather than calling `router.replace`
+// itself. PURE — no `next/navigation` import here, so this is testable
+// without mounting anything.
 // ============================================================
 
 export type WizardStep = 1 | 2 | 3 | 4;
@@ -23,23 +34,50 @@ export function parseStepParam(raw: string | null | undefined): WizardStep | nul
  * `buildStepQuery` (removed this round) built a fresh `URLSearchParams`
  * from scratch, so any OTHER param on the URL (most importantly
  * `?ghlOpportunityId=` on `/estimates/new`) silently vanished the moment
- * the wizard's first `router.replace` ran, which then re-rendered
- * `new/page.tsx` without it and dropped `ghlIdentity` to `undefined` —
- * a GHL-first estimate would save UNLINKED with no warning. This function
- * takes the CURRENT search string (`useSearchParams().toString()`,
- * no leading `?`) and only ever touches the `step` key, leaving every
- * other param — known or unknown to this module — untouched.
+ * the wizard's first `router.replace`-based step sync ran (the mechanism
+ * that PRE-DATES this fix — final fix wave, Session 20, 2026-09-08,
+ * final-review.md Minor #11: as of this same fix round, ordinary step
+ * syncing runs on `window.history.replaceState`, not `router.replace` —
+ * see `EstimateWizard.tsx`'s effect and its INVARIANT block; `router.replace`
+ * today fires ONLY for the one-time drafts-route flip, never for an
+ * ordinary step change), which then re-rendered `new/page.tsx` without
+ * it and dropped `ghlIdentity` to `undefined` — a GHL-first estimate
+ * would save UNLINKED with no warning. This function takes the CURRENT
+ * search string (`useSearchParams().toString()`, no leading `?`) and
+ * only ever touches the `step` key (plus, since the final fix wave,
+ * `ghlOpportunityId`/`ghlContactId` when the caller opts in — see
+ * `opts.stripGhlIdentity` below), leaving every other param — known or
+ * unknown to this module — untouched.
  *
  * Fix round 1 (I1): `draft` is no longer ever written here at all — see
  * `EstimateWizard.tsx`'s doc comment for why `/estimates/new` never reads
  * `?draft=` (only `/estimates/drafts/[id]` does, as a PATH, not a query
  * param), and to be defensive against a value carried over from an older
  * session/bookmark, any existing `draft` key is stripped.
+ *
+ * `opts.stripGhlIdentity` (final fix wave, Session 20, 2026-09-08,
+ * final-review.md Minor #9): also deletes `ghlOpportunityId`/
+ * `ghlContactId` — `EstimateWizard.tsx`'s sync effect passes `true`
+ * exactly when `reducerState.ghlIdentity === null`, which keeps the URL
+ * truthful to the wizard's own tracked identity state in both directions:
+ * a genuine GHL-first load keeps the params (ghlIdentity stays set for
+ * the rest of that mount), while "New estimate" (`RESET`, which already
+ * nulls `ghlIdentity` in the reducer) now also strips the stale params
+ * from the address bar instead of leaving a link the next Save will not
+ * honor.
  */
-export function mergeStepQuery(currentSearch: string, step: WizardStep): string {
+export function mergeStepQuery(
+  currentSearch: string,
+  step: WizardStep,
+  opts: { stripGhlIdentity?: boolean } = {},
+): string {
   const params = new URLSearchParams(currentSearch);
   params.set("step", String(step));
   params.delete("draft");
+  if (opts.stripGhlIdentity) {
+    params.delete("ghlOpportunityId");
+    params.delete("ghlContactId");
+  }
   return `?${params.toString()}`;
 }
 
