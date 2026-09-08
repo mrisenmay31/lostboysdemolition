@@ -57,10 +57,26 @@ const BANNER_BORDER_CLASSES: Record<PillTone, string> = {
   accent: "border-accent",
 };
 
+/**
+ * Final fix wave (Session 20, 2026-09-08, final-review.md Minor #7): a
+ * `warning` banner ("This version has been superseded", "Record-only")
+ * is page-load informational, not an urgent interruption — announcing it
+ * as `role="alert"` (an assertive live region) overstates it to screen
+ * readers the same way `danger` genuinely deserves. `danger` keeps
+ * `alert`; `success`/`info`/`neutral`/`accent` are unchanged (no role,
+ * as before this fix). Pure helper so the mapping is testable without
+ * jsdom.
+ */
+export function bannerRole(tone: PillTone): "alert" | "status" | undefined {
+  if (tone === "danger") return "alert";
+  if (tone === "warning") return "status";
+  return undefined;
+}
+
 export function Banner({ tone, title, children }: BannerProps) {
   return (
     <div
-      role={tone === "danger" || tone === "warning" ? "alert" : undefined}
+      role={bannerRole(tone)}
       className={[
         "rounded-[12px] border px-4 py-3",
         PILL_TONE_CLASSES[tone],

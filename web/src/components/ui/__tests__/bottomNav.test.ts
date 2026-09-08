@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeNavHref, type BottomNavItem } from "../BottomNav";
+import { activeNavHref, shouldHideBottomNav, type BottomNavItem } from "../BottomNav";
 
 // ============================================================
 // Lost Boys Demolition — web app — estimate redesign, Session 18, 2026-09-08
@@ -42,5 +42,44 @@ describe("activeNavHref", () => {
 
   it("returns null for a null pathname", () => {
     expect(activeNavHref(null, ITEMS)).toBeNull();
+  });
+});
+
+// ============================================================
+// shouldHideBottomNav — final fix wave, Session 20, 2026-09-08,
+// final-review.md Minor #5. The wizard's own fixed footer overlaps this
+// in-flow nav at full scroll on the three wizard-entry routes.
+// ============================================================
+
+describe("shouldHideBottomNav", () => {
+  it.each([
+    "/estimates/new",
+    "/estimates/new?step=2",
+    "/estimates/drafts/aaaa-bbbb",
+    "/estimates/aaaa-bbbb/revise",
+    "/estimates/1234/revise",
+  ])("hides on wizard route %s", (pathname) => {
+    // query strings never reach usePathname() in Next — this covers the
+    // (unreachable in practice) case defensively.
+    const path = pathname.split("?")[0];
+    expect(shouldHideBottomNav(path)).toBe(true);
+  });
+
+  it.each([
+    "/estimates",
+    "/estimates/aaaa-bbbb",
+    "/jobs",
+    "/jobs/JOB-1/costs",
+    "/auth/sign-in",
+  ])("does not hide on a non-wizard route %s", (pathname) => {
+    expect(shouldHideBottomNav(pathname)).toBe(false);
+  });
+
+  it("does not falsely match a route that merely CONTAINS 'revise' as a longer segment", () => {
+    expect(shouldHideBottomNav("/estimates/aaaa-bbbb/revise/confirm")).toBe(false);
+  });
+
+  it("returns false for a null pathname", () => {
+    expect(shouldHideBottomNav(null)).toBe(false);
   });
 });

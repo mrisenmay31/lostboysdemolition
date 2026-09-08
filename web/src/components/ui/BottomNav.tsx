@@ -33,6 +33,30 @@ const DEFAULT_ITEMS: BottomNavItem[] = [
   { href: "/estimates/new", label: "New" },
 ];
 
+/**
+ * True on any wizard route — the wizard renders its own FIXED footer
+ * (`EstimateWizard.tsx`'s `fixed inset-x-0 bottom-0` action bar), which
+ * sits directly on top of this in-flow nav at full scroll (final fix
+ * wave, Session 20, 2026-09-08, final-review.md Minor #5). Covers all
+ * three wizard entry points: fresh create (`/estimates/new`), resuming a
+ * saved draft (`/estimates/drafts/[id]`), and revising a parent estimate
+ * (`/estimates/[id]/revise`) — exported as a pure helper so the route set
+ * is inspectable/testable without mounting the component.
+ */
+export function shouldHideBottomNav(pathname: string | null): boolean {
+  if (!pathname) return false;
+  if (pathname === "/estimates/new" || pathname.startsWith("/estimates/new/")) return true;
+  if (pathname === "/estimates/drafts" || pathname.startsWith("/estimates/drafts/")) return true;
+  const segments = pathname.split("/").filter(Boolean);
+  // /estimates/<id>/revise — a fixed 3-segment shape, not a prefix match,
+  // so it can't accidentally swallow a differently-shaped future route
+  // under /estimates/<id>/.
+  if (segments.length === 3 && segments[0] === "estimates" && segments[2] === "revise") {
+    return true;
+  }
+  return false;
+}
+
 /** Longest-prefix match so `/estimates/new` (itself an item) doesn't also
  *  light up the sibling `/estimates` item, and a route nested under either
  *  (e.g. `/estimates/[id]`) still highlights its own tab. Exported as a
@@ -57,6 +81,11 @@ export interface BottomNavProps {
 
 export function BottomNav({ items = DEFAULT_ITEMS }: BottomNavProps) {
   const pathname = usePathname();
+  // Final fix wave (Session 20, 2026-09-08, final-review.md Minor #5):
+  // hidden outright on wizard routes — see shouldHideBottomNav's doc
+  // comment. The wizard's own fixed footer is the only bottom action bar
+  // on those routes.
+  if (shouldHideBottomNav(pathname)) return null;
   const active = activeNavHref(pathname, items);
 
   return (
