@@ -587,13 +587,48 @@ export function wizardStateToEstimateDraft(state: WizardState): EstimateDraft {
   };
 }
 
+/** Reverse-maps a stored `quote_override_reason` string onto the wizard's
+ *  fixed chip set (final fix wave, Session 20, 2026-09-08, final-review.md
+ *  Important #2): an exact match to one of the three named chips seeds
+ *  that chip (free text stays blank — `wizardStateToEstimateDraft` derives
+ *  the reason FROM the chip, so no text is needed); anything else
+ *  (including a reason the estimator typed as free text originally) seeds
+ *  "Other…" with the full text preserved. `null` seeds no chip at all —
+ *  the estimator must pick one before Review will accept it, same as any
+ *  other estimate whose quotedPrice is non-null with no reason on file. */
+function reasonChipFromStoredText(reason: string | null): { chip: string | null; text: string } {
+  if (reason === null) return { chip: null, text: "" };
+  const namedChips = QUOTE_REASON_CHIPS.filter((chip) => chip !== "Other…");
+  return (namedChips as readonly string[]).includes(reason)
+    ? { chip: reason, text: "" }
+    : { chip: "Other…", text: reason };
+}
+
 /**
  * Seeds a wizard state from an existing estimate (the "revise" flow,
- * W4). `quotedPrice` is ALWAYS reset to `null` and `pricesTouched` to
- * `false` — a revise recomputes the bid from (possibly edited)
- * hours/dumps/costs/markup, so the parent's override doesn't carry
- * forward blindly; the estimator re-confirms pricing on Step 4 same as a
- * fresh estimate.
+ * W4).
+ *
+ * Final fix wave (Session 20, 2026-09-08, final-review.md Important #2,
+ * ruling): a parent version whose lines carry a real allocation (ANY
+ * line's `customer_price !== 0` — every itemized-mode row under the
+ * redesign's customer-line model) has that allocation CARRIED into the
+ * revise, not silently re-split even — the estimator revising to move one
+ * line by $200 should not have to re-enter every line. `pricesTouched` is
+ * seeded `true` in that case (so `reconcileUntouchedPrices`'s mount/Review
+ * no-op-when-touched rule protects the carried lines from being reset by
+ * a recomputed bid — see reconcilePrices.ts's header comment), and
+ * `quotedPrice` is seeded to the parent's cent-exact line sum UNLESS that
+ * sum already equals the parent's `total_bid` (no real override to carry
+ * — `applyLineEdit`'s own null-when-matching convention). The reason chip
+ * is seeded from `quote_override_reason` only when `quotedPrice` is
+ * non-null — an unpriced/matching-sum parent carries no reason, matching
+ * a fresh estimate. Any live edit on the Financial step still resets to
+ * an even split via `wizardReducer.ts`'s PATCH (unchanged, create-flow
+ * rule) — carrying survives ONLY while the bid is unchanged.
+ *
+ * A parent with all-zero lines (or no lines — quick mode) is UNCHANGED:
+ * `pricesTouched: false`, `quotedPrice: null` — the estimator re-confirms
+ * pricing on Step 4 same as a fresh estimate, exactly as before this fix.
  *
  * `breakdownOpen` (fix round 1, review-caught): NOT simply
  * `financialDetails !== null`. Every estimate `deriveEconomics()` created
@@ -638,6 +673,30 @@ export function wizardStateFromEstimateDetail(detail: EstimateDetail): WizardSta
     ? resolveReviseCostDefaults(estimate.job_specific_costs, financialDetails)
     : { materialsRaw: "0", rentalsRaw: "0", subcontractorsRaw: "0", otherDirectRaw: "0" };
 
+  // Final fix wave (Session 20, 2026-09-08, final-review.md Important #2,
+  // ruling) — carry the parent's line allocation. See this function's
+  // header comment for the full rule; `calculatedBid` here is the
+  // parent's OWN stored `total_bid`, not a freshly recomputed one — "the
+  // same way the wizard would" means using the number the parent estimate
+  // already carries, since `wizardStateFromEstimateDetail` is pure and has
+  // no rates to recompute with (the wizard's own resume-time reconciler,
+  // reconcilePrices.ts, is what reconciles against a FRESH bid, and only
+  // when `pricesTouched` is false — deliberately skipped once carried).
+  const parentHasPricedLines = scopeLines.some((line) => line.customerPrice !== 0);
+  const parentLineSum = roundToCent(
+    scopeLines.reduce((total, line) => total + line.customerPrice, 0),
+  );
+  const parentCalculatedBid = roundToCent(estimate.total_bid);
+  const seededQuotedPrice = parentHasPricedLines
+    ? parentLineSum !== parentCalculatedBid
+      ? parentLineSum
+      : null
+    : null;
+  const seededReason =
+    seededQuotedPrice !== null
+      ? reasonChipFromStoredText(estimate.quote_override_reason)
+      : { chip: null, text: "" };
+
   return {
     schemaVersion: 1,
     jobName: estimate.job_name ?? "",
@@ -666,10 +725,10 @@ export function wizardStateFromEstimateDetail(detail: EstimateDetail): WizardSta
     breakdown,
     markupPct: estimate.markup_pct,
     markupChip: markupChipForPct(estimate.markup_pct),
-    pricesTouched: false,
-    quotedPrice: null,
-    quoteReasonChip: null,
-    quoteReasonText: "",
+    pricesTouched: parentHasPricedLines,
+    quotedPrice: seededQuotedPrice,
+    quoteReasonChip: seededReason.chip,
+    quoteReasonText: seededReason.text,
     isPathB: estimate.is_path_b,
   };
 }

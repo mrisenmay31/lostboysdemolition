@@ -942,16 +942,95 @@ describe("wizardStateFromEstimateDetail", () => {
     expect(state.scopeLines[1]).toMatchObject({ customerPrice: 200, isCustom: true, sortOrder: 1 });
   });
 
-  it("always resets quotedPrice to null and pricesTouched to false, regardless of the parent's quoted_price", () => {
+  // Final fix wave (Session 20, 2026-09-08, final-review.md Important #2,
+  // ruling): revise now CARRIES the parent's line allocation instead of
+  // silently re-splitting it evenly. This replaces the old "always
+  // resets" test — that behavior changed by ruling; see this describe
+  // block's four cases below for the full carried/uncarried matrix.
+
+  it("priced parent whose lines DON'T sum to total_bid: carries the lines, seeds pricesTouched/quotedPrice/reason from the parent", () => {
     const detail = estimateDetail({
-      estimate: estimateRow({ quoted_price: 2000, quote_override_reason: "Dane discounted" }),
+      estimate: estimateRow({ total_bid: 2543.51, quote_override_reason: "Competitive" }),
+      lineItems: [
+        lineItemRow({ id: "a", name: "A", sort_order: 0, customer_price: 2343.51 }),
+        lineItemRow({ id: "b", name: "B", sort_order: 1, customer_price: 200 }),
+      ],
     });
     const state = wizardStateFromEstimateDetail(detail);
 
+    expect(state.pricesTouched).toBe(true);
+    // Lines sum to 2543.51 == total_bid, so despite carrying the lines
+    // there is no real override to seed — matches applyLineEdit's own
+    // null-when-matching convention.
     expect(state.quotedPrice).toBeNull();
-    expect(state.pricesTouched).toBe(false);
+    expect(state.scopeLines.map((l) => l.customerPrice)).toEqual([2343.51, 200]);
     expect(state.quoteReasonChip).toBeNull();
     expect(state.quoteReasonText).toBe("");
+  });
+
+  it("priced parent whose lines sum LOWER than total_bid: carries the lines and seeds quotedPrice to the real sum + the named reason chip", () => {
+    const detail = estimateDetail({
+      estimate: estimateRow({ total_bid: 2543.51, quote_override_reason: "Competitive" }),
+      lineItems: [
+        lineItemRow({ id: "a", name: "A", sort_order: 0, customer_price: 2000 }),
+      ],
+    });
+    const state = wizardStateFromEstimateDetail(detail);
+
+    expect(state.pricesTouched).toBe(true);
+    expect(state.quotedPrice).toBe(2000);
+    expect(state.scopeLines).toHaveLength(1);
+    expect(state.scopeLines[0].customerPrice).toBe(2000);
+    expect(state.quoteReasonChip).toBe("Competitive");
+    expect(state.quoteReasonText).toBe("");
+  });
+
+  it("priced parent whose stored reason isn't one of the named chips: seeds 'Other…' with the full text preserved", () => {
+    const detail = estimateDetail({
+      estimate: estimateRow({ total_bid: 2543.51, quote_override_reason: "Dane discounted" }),
+      lineItems: [lineItemRow({ customer_price: 2000 })],
+    });
+    const state = wizardStateFromEstimateDetail(detail);
+
+    expect(state.quotedPrice).toBe(2000);
+    expect(state.quoteReasonChip).toBe("Other…");
+    expect(state.quoteReasonText).toBe("Dane discounted");
+  });
+
+  it("priced parent with NO stored reason (quotedPrice non-null anyway): seeds no chip, blank text — the estimator must pick one before Review accepts it", () => {
+    const detail = estimateDetail({
+      estimate: estimateRow({ total_bid: 2543.51, quote_override_reason: null }),
+      lineItems: [lineItemRow({ customer_price: 2000 })],
+    });
+    const state = wizardStateFromEstimateDetail(detail);
+
+    expect(state.quotedPrice).toBe(2000);
+    expect(state.quoteReasonChip).toBeNull();
+    expect(state.quoteReasonText).toBe("");
+  });
+
+  it("all-zero-lines parent (or quick mode): UNCHANGED behavior — pricesTouched false, quotedPrice null, no reason, regardless of the parent's own quoted_price", () => {
+    const detail = estimateDetail({
+      estimate: estimateRow({ quoted_price: 2000, quote_override_reason: "Dane discounted" }),
+      lineItems: [lineItemRow({ customer_price: 0 })],
+    });
+    const state = wizardStateFromEstimateDetail(detail);
+
+    expect(state.pricesTouched).toBe(false);
+    expect(state.quotedPrice).toBeNull();
+    expect(state.quoteReasonChip).toBeNull();
+    expect(state.quoteReasonText).toBe("");
+  });
+
+  it("no line items at all (quick-mode parent): UNCHANGED behavior — pricesTouched false, quotedPrice null", () => {
+    const detail = estimateDetail({
+      estimate: estimateRow({ quoted_price: 2000, quote_override_reason: "Dane discounted" }),
+      lineItems: [],
+    });
+    const state = wizardStateFromEstimateDetail(detail);
+
+    expect(state.pricesTouched).toBe(false);
+    expect(state.quotedPrice).toBeNull();
   });
 
   it("carries the parent's job/client fields, defaulting nulls to empty strings", () => {
