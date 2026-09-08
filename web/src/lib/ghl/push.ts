@@ -47,6 +47,7 @@ import {
   updateEstimateDoc,
   type EstimateDocContact,
 } from "./estimateDoc";
+import { toE164Phone } from "./phone";
 import {
   ESTIMATE_FIELD_IDS,
   buildEstimateCustomFields,
@@ -287,12 +288,20 @@ interface DocTargetResult {
   action: "create" | "replace" | "revise";
 }
 
-function toDocContact(estimate: EstimateRow, contactId: string): EstimateDocContact {
+// hotfix 2026-09-08, Session 20, Gate 4 finding #2: GHL doc 422 E.164 on
+// the first human-typed phone (estimate 1431). GHL's estimate-DOCUMENT
+// endpoint requires contactDetails.phoneNo in E.164 — normalize when we
+// can. A genuinely unnormalizable number (toE164Phone returns null) falls
+// back to the raw stored value on purpose: it must still reach GHL and
+// fail loudly with its own 422 (logged to ghl_push_state.last_error /
+// sync_log), rather than being silently dropped (which would instead make
+// the doc builder throw "has no phone" — a worse, less actionable error).
+export function toDocContact(estimate: EstimateRow, contactId: string): EstimateDocContact {
   return {
     id: contactId,
     name: estimate.client_name,
     email: estimate.client_email,
-    phone: estimate.client_phone,
+    phone: toE164Phone(estimate.client_phone) ?? estimate.client_phone,
   };
 }
 
