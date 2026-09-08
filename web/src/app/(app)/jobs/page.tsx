@@ -5,6 +5,7 @@ import {
   type JobHealthSummary,
 } from "@/lib/jobs/healthRepo";
 import type { HealthStatus } from "@/lib/profitability/types";
+import { Pill, healthTone } from "@/components/ui";
 
 /**
  * Job Dashboard (v2 Task 6, Lane C). Server-rendered list at `/jobs`, one
@@ -90,12 +91,12 @@ export default async function JobsPage({ searchParams }: JobsPageProps) {
 
   return (
     <div className="mx-auto flex w-full max-w-lg flex-col gap-4 p-4 pb-12 md:max-w-5xl">
-      <h1 className="text-xl font-semibold">Job Dashboard</h1>
+      <h1 className="text-xl font-semibold text-ink">Job Dashboard</h1>
 
       {hasOpenExceptions ? (
         <Link
           href="/jobs/exceptions"
-          className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-200"
+          className="rounded-[12px] border border-warning bg-warning-soft px-3 py-2 text-sm font-medium text-warning"
         >
           Open schedule exceptions need resolution →
         </Link>
@@ -111,8 +112,8 @@ export default async function JobsPage({ searchParams }: JobsPageProps) {
               aria-current={active ? "true" : undefined}
               className={
                 active
-                  ? "rounded-full bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-50 dark:bg-zinc-100 dark:text-zinc-900"
-                  : "rounded-full border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-700 dark:border-zinc-700 dark:text-zinc-300"
+                  ? "rounded-full bg-ink px-3 py-1.5 text-xs font-medium text-surface"
+                  : "rounded-full border border-line px-3 py-1.5 text-xs font-medium text-ink-soft"
               }
             >
               {f.label}
@@ -121,12 +122,12 @@ export default async function JobsPage({ searchParams }: JobsPageProps) {
         })}
       </div>
 
-      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+      <p className="text-xs text-muted">
         {summaries.length} job{summaries.length === 1 ? "" : "s"}
       </p>
 
       {summaries.length === 0 ? (
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">No jobs in this view.</p>
+        <p className="text-sm text-muted">No jobs in this view.</p>
       ) : (
         <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {summaries.map((s) => (
@@ -159,22 +160,18 @@ function JobCard({ summary }: { summary: JobHealthSummary }) {
     <>
       <Link
         href={`/jobs/${job.job_number}`}
-        className="flex flex-col gap-2 rounded-lg border border-zinc-300 p-3 dark:border-zinc-700"
+        className="flex flex-col gap-2 rounded-token border border-line bg-surface p-3.5"
       >
         <div className="flex items-start justify-between gap-2">
-          <span className="font-medium">
+          <span className="font-medium text-ink">
             {job.job_number} — {clientName}
           </span>
           {!isCancelled && pill ? (
-            <span
-              className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${pill.classes}`}
-            >
-              {pill.label}
-            </span>
+            <Pill tone={healthTone(summary.health!)}>{pill.label}</Pill>
           ) : null}
         </div>
 
-        <div className="flex flex-col gap-0.5 text-sm text-zinc-600 dark:text-zinc-400">
+        <div className="flex flex-col gap-0.5 text-sm text-muted">
           <span>Crew: {job.crew ?? "—"}</span>
           <span>Schedule: {schedule}</span>
 
@@ -199,7 +196,7 @@ function JobCard({ summary }: { summary: JobHealthSummary }) {
           )}
 
           {summary.leadingReason ? (
-            <span className="text-zinc-700 dark:text-zinc-300">{summary.leadingReason}</span>
+            <span className="text-ink-soft">{summary.leadingReason}</span>
           ) : null}
         </div>
       </Link>
@@ -207,7 +204,7 @@ function JobCard({ summary }: { summary: JobHealthSummary }) {
       {summary.nextAction ? (
         <Link
           href={summary.nextAction.href}
-          className="self-start text-xs font-medium text-zinc-900 underline underline-offset-2 dark:text-zinc-100"
+          className="self-start text-xs font-medium text-ink underline underline-offset-2"
         >
           {summary.nextAction.label} →
         </Link>

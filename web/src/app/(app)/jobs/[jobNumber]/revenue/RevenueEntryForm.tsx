@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useEstimator } from "@/app/(app)/EstimatorChip";
 import { createRevenueEntryAction } from "@/app/(app)/jobs/actions";
+import { Button } from "@/components/ui";
 
 // ============================================================
 // Lost Boys Demolition — web app — v2 Task 7 Lane D: manual revenue entry
@@ -120,14 +121,14 @@ export function RevenueEntryForm({ jobNumber }: RevenueEntryFormProps) {
   return (
     <form
       onSubmit={handleSubmit}
-      className="flex flex-col gap-3 rounded-lg border border-zinc-300 p-3 dark:border-zinc-700"
+      className="flex flex-col gap-3 rounded-token border border-line bg-surface p-3"
     >
-      <h2 className="text-sm font-semibold">Add revenue entry</h2>
+      <h2 className="text-sm font-semibold text-ink">Add revenue entry</h2>
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="text-sm font-medium">Type</legend>
+        <legend className="text-sm font-medium text-ink">Type</legend>
         {ENTRY_TYPE_OPTIONS.map((opt) => (
-          <label key={opt.value} className="flex items-start gap-2 text-sm">
+          <label key={opt.value} className="flex items-start gap-2 text-sm text-ink">
             <input
               type="radio"
               name="revenue-entry-type"
@@ -138,36 +139,36 @@ export function RevenueEntryForm({ jobNumber }: RevenueEntryFormProps) {
             />
             <span className="flex flex-col">
               <span>{opt.label}</span>
-              <span className="text-xs text-zinc-500 dark:text-zinc-400">{opt.explainer}</span>
+              <span className="text-xs text-muted">{opt.explainer}</span>
             </span>
           </label>
         ))}
       </fieldset>
 
       <label className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium">Amount</span>
+        <span className="text-sm font-medium text-ink">Amount</span>
         <input
           type="number"
           step="0.01"
           min="0.01"
           value={amountStr}
           onChange={(e) => setAmountStr(e.target.value)}
-          className="h-11 w-full rounded-lg border border-zinc-300 px-3 text-base dark:border-zinc-700 dark:bg-zinc-900"
+          className="h-11 w-full rounded-[11px] border border-line bg-surface px-3 text-base text-ink"
         />
       </label>
 
       <label className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium">Date</span>
+        <span className="text-sm font-medium text-ink">Date</span>
         <input
           type="date"
           value={occurredOn}
           onChange={(e) => setOccurredOn(e.target.value)}
-          className="h-11 w-full rounded-lg border border-zinc-300 px-3 text-base dark:border-zinc-700 dark:bg-zinc-900"
+          className="h-11 w-full rounded-[11px] border border-line bg-surface px-3 text-base text-ink"
         />
       </label>
 
       <label className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium">
+        <span className="text-sm font-medium text-ink">
           Where does this number come from? e.g. &quot;Stripe invoice 0042&quot;
         </span>
         <textarea
@@ -175,32 +176,28 @@ export function RevenueEntryForm({ jobNumber }: RevenueEntryFormProps) {
           onChange={(e) => setNote(e.target.value)}
           rows={2}
           required
-          className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-base dark:border-zinc-700 dark:bg-zinc-900"
+          className="w-full rounded-[11px] border border-line bg-surface px-3 py-2 text-base text-ink"
         />
       </label>
 
-      <button
-        type="submit"
-        disabled={pending || !estimator}
-        className="h-11 w-full rounded-lg bg-zinc-900 text-sm font-semibold text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
-      >
+      <Button type="submit" size="md" disabled={pending || !estimator} className="w-full">
         {pending ? "Saving…" : "Add revenue entry"}
-      </button>
+      </Button>
 
       {!estimator ? (
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+        <p className="text-xs text-muted">
           Pick who&apos;s estimating first.
         </p>
       ) : null}
 
       {error ? (
-        <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
+        <p role="alert" className="text-xs font-medium text-danger">
           {error}
         </p>
       ) : null}
 
       {fieldErrors.length > 0 ? (
-        <ul className="flex flex-col gap-1 rounded-lg border border-red-300 bg-red-50 p-3 text-xs text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300">
+        <ul className="flex flex-col gap-1 rounded-token border border-danger bg-danger-soft p-3 text-xs text-danger">
           {fieldErrors.map((err) => (
             <li key={err}>{err}</li>
           ))}

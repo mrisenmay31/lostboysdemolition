@@ -33,15 +33,15 @@ interface AuditTimelineProps {
 }
 
 const STATUS_DOT: Record<string, string> = {
-  success: "bg-emerald-500",
-  error: "bg-red-500",
-  skipped: "bg-zinc-400",
+  success: "bg-success",
+  error: "bg-danger",
+  skipped: "bg-muted-light",
 };
 
 // Cost-audit rows get their own neutral dot — they're corrections/voids,
 // not job_events' success/error/skipped statuses, so they don't belong in
 // STATUS_DOT's lookup.
-const COST_AUDIT_DOT = "bg-amber-500";
+const COST_AUDIT_DOT = "bg-warning";
 
 const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
@@ -126,18 +126,18 @@ export function deriveCostAuditTitle(row: CostAuditRow): string {
 
 function JobEventItem({ event }: { event: JobEvent }) {
   return (
-    <li className="flex items-start gap-2 rounded-lg border border-zinc-300 p-2 dark:border-zinc-700">
+    <li className="flex items-start gap-2 rounded-token border border-line bg-surface p-2 text-ink">
       <span
         aria-hidden
         className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
-          event.status ? (STATUS_DOT[event.status] ?? "bg-zinc-300") : "bg-zinc-300"
+          event.status ? (STATUS_DOT[event.status] ?? "bg-muted-light") : "bg-muted-light"
         }`}
       />
       <div className="flex flex-col">
         <p className="font-medium">
           {event.action_summary ?? `${event.stage_from ?? "—"} → ${event.stage_to ?? "—"}`}
         </p>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+        <p className="text-xs text-muted">
           {event.function_name ?? "—"} · {formatDenver(event.created_at)}
         </p>
       </div>
@@ -147,11 +147,11 @@ function JobEventItem({ event }: { event: JobEvent }) {
 
 function CostAuditItem({ audit }: { audit: CostAuditRow }) {
   return (
-    <li className="flex items-start gap-2 rounded-lg border border-zinc-300 p-2 dark:border-zinc-700">
+    <li className="flex items-start gap-2 rounded-token border border-line bg-surface p-2 text-ink">
       <span aria-hidden className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${COST_AUDIT_DOT}`} />
       <div className="flex flex-col">
         <p className="font-medium">{deriveCostAuditTitle(audit)}</p>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+        <p className="text-xs text-muted">
           {audit.reason} · {audit.actor_name ?? "—"} · {formatDenver(audit.changed_at)}
         </p>
       </div>
@@ -161,7 +161,7 @@ function CostAuditItem({ audit }: { audit: CostAuditRow }) {
 
 export function AuditTimeline({ jobEvents, costAudit }: AuditTimelineProps) {
   if (jobEvents.length === 0 && costAudit.length === 0) {
-    return <p className="text-sm text-zinc-500 dark:text-zinc-400">No events recorded yet.</p>;
+    return <p className="text-sm text-muted">No events recorded yet.</p>;
   }
 
   const merged = mergeAuditRows(jobEvents, costAudit);

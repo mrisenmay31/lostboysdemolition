@@ -41,15 +41,15 @@ export default async function JobExceptionsPage() {
   return (
     <div className="mx-auto flex w-full max-w-lg flex-col gap-6 p-4 pb-12">
       <header className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold">Schedule exceptions</h1>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <h1 className="text-xl font-semibold text-ink">Schedule exceptions</h1>
+        <p className="text-sm text-muted">
           A calendar event tied to a scheduled job was deleted outside the app. Resolve each
           one below.
         </p>
       </header>
 
       {exceptions.length === 0 ? (
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">
+        <p className="text-sm text-muted">
           No open schedule exceptions.
         </p>
       ) : (
@@ -57,20 +57,20 @@ export default async function JobExceptionsPage() {
           {exceptions.map((exception) => (
             <li
               key={exception.id}
-              className="flex flex-col gap-3 rounded-lg border border-zinc-300 p-4 dark:border-zinc-700"
+              className="flex flex-col gap-3 rounded-token border border-line bg-surface p-4"
             >
               <div className="flex flex-col gap-1">
-                <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                <p className="text-sm font-semibold text-ink">
                   {exception.job_number}
                 </p>
-                <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                <p className="text-xs text-muted">
                   Was scheduled {exception.previous_schedule.start_date ?? "—"} to{" "}
                   {exception.previous_schedule.end_date ?? "—"}
                   {exception.previous_schedule.crew
                     ? ` — ${exception.previous_schedule.crew}`
                     : ""}
                 </p>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                <p className="text-xs text-muted">
                   Opened{" "}
                   {new Date(exception.opened_at).toLocaleString("en-US", {
                     timeZone: "America/Denver",

@@ -12,6 +12,7 @@ import type {
   ResolveExceptionActionInput,
   ResolveExceptionActionResult,
 } from "../actions";
+import { Banner, Button } from "@/components/ui";
 
 // ------------------------------------------------------------
 // ResolveExceptionActionInput/Result now live in ../actions.ts (v2 Task
@@ -144,20 +145,16 @@ export function ResolveExceptionForm({
 
   if (resolved) {
     return (
-      <div className="flex flex-col gap-1 rounded-lg border border-emerald-300 p-3 text-sm dark:border-emerald-700">
-        <p className="font-medium text-emerald-700 dark:text-emerald-400">
-          Resolved as {resolved.resolution.replace("_", " ")}.
-        </p>
-      </div>
+      <Banner tone="success" title={`Resolved as ${resolved.resolution.replace("_", " ")}.`} />
     );
   }
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-3">
       <fieldset className="flex flex-col gap-2">
-        <legend className="text-sm font-medium">Resolution</legend>
+        <legend className="text-sm font-medium text-ink">Resolution</legend>
         {RESOLUTIONS.map((option) => (
-          <label key={option.value} className="flex items-start gap-2 text-sm">
+          <label key={option.value} className="flex items-start gap-2 text-sm text-ink">
             <input
               type="radio"
               name={`resolution-${exception.id}`}
@@ -168,7 +165,7 @@ export function ResolveExceptionForm({
             />
             <span className="flex flex-col">
               <span className="font-medium">{option.label}</span>
-              <span className="text-xs text-zinc-500 dark:text-zinc-400">
+              <span className="text-xs text-muted">
                 {option.explanation}
               </span>
             </span>
@@ -179,9 +176,9 @@ export function ResolveExceptionForm({
       {resolution === "reschedule" ? (
         <div className="flex flex-col gap-3">
           <label className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium">
+            <span className="text-sm font-medium text-ink">
               Start date{" "}
-              <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">
+              <span className="text-xs font-normal text-muted">
                 (all day)
               </span>
             </span>
@@ -189,13 +186,13 @@ export function ResolveExceptionForm({
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              className="h-11 w-full rounded-lg border border-zinc-300 px-3 text-base dark:border-zinc-700 dark:bg-zinc-900"
+              className="h-11 w-full rounded-[11px] border border-line bg-surface px-3 text-base text-ink"
             />
           </label>
           <label className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium">
+            <span className="text-sm font-medium text-ink">
               End date{" "}
-              <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">
+              <span className="text-xs font-normal text-muted">
                 (all day, inclusive)
               </span>
             </span>
@@ -203,32 +200,28 @@ export function ResolveExceptionForm({
               type="date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
-              className="h-11 w-full rounded-lg border border-zinc-300 px-3 text-base dark:border-zinc-700 dark:bg-zinc-900"
+              className="h-11 w-full rounded-[11px] border border-line bg-surface px-3 text-base text-ink"
             />
           </label>
         </div>
       ) : null}
 
       <label className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium">Reason</span>
+        <span className="text-sm font-medium text-ink">Reason</span>
         <textarea
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           rows={2}
-          className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-base dark:border-zinc-700 dark:bg-zinc-900"
+          className="w-full rounded-[11px] border border-line bg-surface px-3 py-2 text-base text-ink"
         />
       </label>
 
-      <button
-        type="submit"
-        disabled={pending}
-        className="h-11 w-full rounded-lg bg-zinc-900 text-sm font-semibold text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
-      >
+      <Button type="submit" size="md" disabled={pending} className="w-full">
         {pending ? "Resolving…" : "Resolve"}
-      </button>
+      </Button>
 
       {error ? (
-        <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
+        <p role="alert" className="text-xs font-medium text-danger">
           {error}
         </p>
       ) : null}

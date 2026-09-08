@@ -9,6 +9,7 @@ import { AuditTimeline } from "./_components/AuditTimeline";
 import { CancelJobPanel } from "./_components/CancelJobPanel";
 import { ForecastOverridePanel } from "./_components/ForecastOverridePanel";
 import { isOwnerAuthEnabled } from "@/lib/workforce/authMode";
+import { Pill } from "@/components/ui";
 
 // ============================================================
 // Lost Boys Demolition — web app — v2 Task 6 Lane C: job detail
@@ -109,23 +110,19 @@ export default async function JobDetailPage({ params }: JobDetailPageProps) {
       {/* 1. Identity/status header */}
       <header className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
-          <h1 className="text-xl font-semibold">{job.job_number}</h1>
+          <h1 className="text-xl font-semibold text-ink">{job.job_number}</h1>
           <div className="flex flex-wrap items-center justify-end gap-1.5">
-            <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-medium dark:bg-zinc-800">
-              {formatStatusLabel(job.status_v2)}
-            </span>
-            <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-medium dark:bg-zinc-800">
-              {formatStatusLabel(job.financial_status)}
-            </span>
+            <Pill tone="neutral">{formatStatusLabel(job.status_v2)}</Pill>
+            <Pill tone="neutral">{formatStatusLabel(job.financial_status)}</Pill>
           </div>
         </div>
 
-        <div className="flex flex-col gap-0.5 text-sm">
+        <div className="flex flex-col gap-0.5 text-sm text-ink">
           {hasCompanyIdentity ? (
             <>
               {job.client_contact_name ? <p>{job.client_contact_name}</p> : null}
               {job.business_name ? (
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">{job.business_name}</p>
+                <p className="text-xs text-muted">{job.business_name}</p>
               ) : null}
             </>
           ) : (
@@ -133,12 +130,12 @@ export default async function JobDetailPage({ params }: JobDetailPageProps) {
           )}
         </div>
 
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="text-sm text-muted">
           {job.job_address ?? "—"}
           {job.city ? `, ${job.city}` : ""}
         </p>
 
-        <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+        <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted">
           <span>Crew: {job.crew ?? "—"}</span>
           <span>
             {job.start_date ?? "—"} – {job.end_date ?? "—"}
@@ -147,7 +144,7 @@ export default async function JobDetailPage({ params }: JobDetailPageProps) {
         </div>
 
         {estimateHref ? (
-          <Link href={estimateHref} className="w-fit text-xs font-medium underline">
+          <Link href={estimateHref} className="w-fit text-xs font-medium underline text-ink">
             {job.original_estimate_number !== null
               ? `Estimate #${job.original_estimate_number}`
               : "View source estimate"}
@@ -177,7 +174,7 @@ export default async function JobDetailPage({ params }: JobDetailPageProps) {
           sub={originalBudget ? `${originalBudget.planned_profit_pct.toFixed(1)}%` : undefined}
         />
       </section>
-      <p className="-mt-4 text-xs text-zinc-500 dark:text-zinc-400">
+      <p className="-mt-4 text-xs text-muted">
         {health
           ? `Retaining ${health.profitRetentionPct.toFixed(1)}% of planned profit`
           : "Profit retention unavailable — no forecast yet."}
@@ -188,10 +185,10 @@ export default async function JobDetailPage({ params }: JobDetailPageProps) {
         <FinancialComparisonTable comparison={comparison} />
       ) : (
         <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
             Financial comparison
           </h2>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">
+          <p className="text-sm text-muted">
             Unavailable — this job is missing an original or current budget version.
           </p>
         </section>
@@ -222,11 +219,11 @@ export default async function JobDetailPage({ params }: JobDetailPageProps) {
 
       {/* 7. Change orders */}
       <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
           Change orders
         </h2>
         {changeOrders.length === 0 ? (
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">
+          <p className="text-sm text-muted">
             No change orders. Creation ships with v2 Task 10.
           </p>
         ) : (
@@ -234,12 +231,12 @@ export default async function JobDetailPage({ params }: JobDetailPageProps) {
             {changeOrders.map((co) => (
               <li
                 key={co.id}
-                className="rounded-lg border border-zinc-300 p-3 text-sm dark:border-zinc-700"
+                className="rounded-token border border-line bg-surface p-3 text-sm"
               >
-                <p className="font-medium">
+                <p className="font-medium text-ink">
                   Change order #{co.change_order_number} — v{co.current_version}
                 </p>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                <p className="text-xs text-muted">
                   {formatStatusLabel(co.status)} · {co.created_by_name} ·{" "}
                   {formatDenver(co.created_at)}
                 </p>
@@ -253,18 +250,18 @@ export default async function JobDetailPage({ params }: JobDetailPageProps) {
       <ActionQueue openAlerts={openAlerts} openExceptions={openExceptions} jobNumber={job.job_number} />
 
       {/* 9. Expandable sections */}
-      <details className="rounded-lg border border-zinc-300 p-3 dark:border-zinc-700">
-        <summary className="cursor-pointer text-sm font-medium">
+      <details className="rounded-token border border-line bg-surface p-3">
+        <summary className="cursor-pointer text-sm font-medium text-ink">
           Cost entries ({costEntries.length})
         </summary>
         <div className="mt-3 flex flex-col gap-3">
           {costEntries.length === 0 ? (
-            <p className="text-sm text-zinc-500 dark:text-zinc-400">No cost entries yet.</p>
+            <p className="text-sm text-muted">No cost entries yet.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[32rem] border-collapse text-xs">
                 <thead>
-                  <tr className="text-left uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                  <tr className="text-left uppercase tracking-wide text-muted">
                     <th className="py-1 pr-2 font-medium">Category</th>
                     <th className="py-1 px-2 font-medium">State</th>
                     <th className="py-1 px-2 text-right font-medium">Amount</th>
@@ -275,7 +272,7 @@ export default async function JobDetailPage({ params }: JobDetailPageProps) {
                 </thead>
                 <tbody>
                   {costEntries.map((entry) => (
-                    <tr key={entry.id} className="border-t border-zinc-100 dark:border-zinc-900">
+                    <tr key={entry.id} className="border-t border-line-soft text-ink">
                       <td className="py-1 pr-2">{formatStatusLabel(entry.category)}</td>
                       <td className="py-1 px-2">{formatStatusLabel(entry.state)}</td>
                       <td className="py-1 px-2 text-right tabular-nums">
@@ -294,50 +291,50 @@ export default async function JobDetailPage({ params }: JobDetailPageProps) {
           )}
           <Link
             href={`/jobs/${jobNumber}/costs`}
-            className="w-fit text-xs font-medium underline"
+            className="w-fit text-xs font-medium underline text-ink"
           >
             Add cost entries
           </Link>
         </div>
       </details>
 
-      <details className="rounded-lg border border-zinc-300 p-3 dark:border-zinc-700">
-        <summary className="cursor-pointer text-sm font-medium">
+      <details className="rounded-token border border-line bg-surface p-3">
+        <summary className="cursor-pointer text-sm font-medium text-ink">
           Revenue entries ({revenueEntries.length})
         </summary>
         <div className="mt-3 flex flex-col gap-3">
           {revenueEntries.length === 0 ? (
-            <p className="text-sm text-zinc-500 dark:text-zinc-400">No revenue entries yet.</p>
+            <p className="text-sm text-muted">No revenue entries yet.</p>
           ) : (
             <ul className="flex flex-col gap-1.5 text-sm">
               {revenueEntries.map((entry) => (
                 <li
                   key={entry.id}
-                  className="flex items-center justify-between rounded-lg border border-zinc-200 p-2 dark:border-zinc-800"
+                  className="flex items-center justify-between rounded-token border border-line-soft p-2 text-ink"
                 >
                   <span>{formatStatusLabel(entry.entry_type)}</span>
                   <span className="tabular-nums">{currency.format(entry.amount)}</span>
-                  <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                  <span className="text-xs text-muted">
                     {formatDenver(entry.occurred_at)}
                   </span>
                 </li>
               ))}
             </ul>
           )}
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          <p className="text-xs text-muted">
             Payments affect collection, not job profit.
           </p>
           <Link
             href={`/jobs/${jobNumber}/revenue`}
-            className="w-fit text-xs font-medium underline"
+            className="w-fit text-xs font-medium underline text-ink"
           >
             Add revenue entries
           </Link>
         </div>
       </details>
 
-      <details className="rounded-lg border border-zinc-300 p-3 dark:border-zinc-700">
-        <summary className="cursor-pointer text-sm font-medium">
+      <details className="rounded-token border border-line bg-surface p-3">
+        <summary className="cursor-pointer text-sm font-medium text-ink">
           Audit ({jobEvents.length + costEntryAudit.length})
         </summary>
         <div className="mt-3">
@@ -352,10 +349,10 @@ export default async function JobDetailPage({ params }: JobDetailPageProps) {
 
 function StatTile({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="rounded-lg border border-zinc-300 p-3 dark:border-zinc-700">
-      <p className="text-xs text-zinc-500 dark:text-zinc-400">{label}</p>
-      <p className="text-lg font-semibold tabular-nums">{value}</p>
-      {sub ? <p className="text-xs text-zinc-500 dark:text-zinc-400">{sub}</p> : null}
+    <div className="rounded-token border border-line bg-surface p-3">
+      <p className="text-xs text-muted">{label}</p>
+      <p className="text-lg font-semibold tabular-nums text-ink">{value}</p>
+      {sub ? <p className="text-xs text-muted">{sub}</p> : null}
     </div>
   );
 }

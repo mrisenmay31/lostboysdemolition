@@ -9,6 +9,7 @@ import {
   createForecastOverrideAction,
   type ForecastOverrideActionResult,
 } from "../../actions";
+import { Banner, Button } from "@/components/ui";
 
 // ============================================================
 // Lost Boys Demolition — web app — v2 Task 9 (Session 14): owner
@@ -143,15 +144,15 @@ function overrideSummary(override: ForecastOverrideRow): string {
 }
 
 const inputClass =
-  "h-11 w-full rounded-lg border border-zinc-300 px-3 text-base dark:border-zinc-700 dark:bg-zinc-900";
+  "h-11 w-full rounded-[11px] border border-line bg-surface px-3 text-base text-ink";
 const textareaClass =
-  "w-full rounded-lg border border-zinc-300 px-3 py-2 text-base dark:border-zinc-700 dark:bg-zinc-900";
-const labelClass = "text-sm font-medium";
+  "w-full rounded-[11px] border border-line bg-surface px-3 py-2 text-base text-ink";
+const labelClass = "text-sm font-medium text-ink";
 
 function FieldErrorList({ fieldErrors }: { fieldErrors: string[] }) {
   if (fieldErrors.length === 0) return null;
   return (
-    <ul className="flex flex-col gap-1 rounded-lg border border-red-300 bg-red-50 p-3 text-xs text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300">
+    <ul className="flex flex-col gap-1 rounded-token border border-danger bg-danger-soft p-3 text-xs text-danger">
       {fieldErrors.map((err) => (
         <li key={err}>{err}</li>
       ))}
@@ -241,11 +242,11 @@ export function ForecastOverridePanel({
     : null;
 
   return (
-    <details className="rounded-lg border border-zinc-300 p-3 dark:border-zinc-700">
-      <summary className="cursor-pointer text-sm font-medium">Override forecast…</summary>
+    <details className="rounded-token border border-line bg-surface p-3">
+      <summary className="cursor-pointer text-sm font-medium text-ink">Override forecast…</summary>
 
       <div className="mt-3 flex flex-col gap-3">
-        <div className="rounded-lg border border-zinc-200 p-2 text-xs text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
+        <div className="rounded-token border border-line-soft p-2 text-xs text-muted">
           <p>
             Current: {current.remainingWorkdays ?? "—"} remaining workdays × crew of{" "}
             {current.expectedCrewSize ?? "—"} × {current.hoursPerDay}h/day
@@ -359,22 +360,18 @@ export function ForecastOverridePanel({
             />
           </label>
 
-          <button
-            type="submit"
-            disabled={pending || (pickerGate && !estimator)}
-            className="h-11 w-full rounded-lg bg-zinc-900 text-sm font-semibold text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
-          >
+          <Button type="submit" size="md" disabled={pending || (pickerGate && !estimator)} className="w-full">
             {pending ? "Saving…" : "Save override"}
-          </button>
+          </Button>
 
           {pickerGate && !estimator ? (
-            <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+            <p className="text-xs font-medium text-muted">
               Pick who's estimating first — tap a name up top.
             </p>
           ) : null}
 
           {error ? (
-            <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
+            <p role="alert" className="text-xs font-medium text-danger">
               {error}
             </p>
           ) : null}
@@ -383,34 +380,33 @@ export function ForecastOverridePanel({
         </form>
 
         {lastResult?.ok ? (
-          <div className="rounded-lg border border-emerald-300 p-2 text-xs dark:border-emerald-700">
-            <p className="font-medium text-emerald-700 dark:text-emerald-400">Override saved.</p>
-            <p className="text-zinc-600 dark:text-zinc-400">
+          <Banner tone="success" title="Override saved.">
+            <p>
               New health: {lastResult.newHealth ? HEALTH_LABELS[lastResult.newHealth] ?? lastResult.newHealth : "—"}
               {lastResult.newConfidence ? ` (${lastResult.newConfidence} confidence)` : ""}
             </p>
-            <p className="text-zinc-600 dark:text-zinc-400">
+            <p>
               Forecast profit delta: {delta ?? "unavailable"}
             </p>
-          </div>
+          </Banner>
         ) : null}
 
         <div className="flex flex-col gap-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
             Override history ({overrides.length})
           </h3>
           {overrides.length === 0 ? (
-            <p className="text-sm text-zinc-500 dark:text-zinc-400">No forecast overrides.</p>
+            <p className="text-sm text-muted">No forecast overrides.</p>
           ) : (
             <ul className="flex flex-col gap-2 text-sm">
               {overrides.map((override) => (
                 <li
                   key={override.id}
-                  className="rounded-lg border border-zinc-200 p-2 dark:border-zinc-800"
+                  className="rounded-token border border-line-soft p-2 text-ink"
                 >
                   <p className="font-medium">{overrideSummary(override)}</p>
-                  <p className="text-xs text-zinc-600 dark:text-zinc-400">{override.reason}</p>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  <p className="text-xs text-muted">{override.reason}</p>
+                  <p className="text-xs text-muted">
                     {override.created_by_name} · {formatDenver(override.created_at)}
                   </p>
                 </li>

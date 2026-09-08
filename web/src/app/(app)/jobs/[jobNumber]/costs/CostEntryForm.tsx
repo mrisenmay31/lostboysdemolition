@@ -6,6 +6,7 @@ import { useEstimator } from "@/app/(app)/EstimatorChip";
 import { createCostEntryAction, correctCostEntryAction } from "@/app/(app)/jobs/actions";
 import { CATEGORY_LABELS } from "@/lib/jobs/map";
 import { COST_CATEGORIES, type CostCategory } from "@/lib/profitability/types";
+import { Button } from "@/components/ui";
 
 // ============================================================
 // Lost Boys Demolition — web app — v2 Task 7 Lane D: manual cost entry
@@ -78,15 +79,15 @@ function friendlyLedgerErrorMessage(code: string | undefined, message: string): 
 }
 
 const inputClass =
-  "h-11 w-full rounded-lg border border-zinc-300 px-3 text-base dark:border-zinc-700 dark:bg-zinc-900";
+  "h-11 w-full rounded-[11px] border border-line bg-surface px-3 text-base text-ink";
 const textareaClass =
-  "w-full rounded-lg border border-zinc-300 px-3 py-2 text-base dark:border-zinc-700 dark:bg-zinc-900";
-const labelClass = "text-sm font-medium";
+  "w-full rounded-[11px] border border-line bg-surface px-3 py-2 text-base text-ink";
+const labelClass = "text-sm font-medium text-ink";
 
 function FieldErrorList({ fieldErrors }: { fieldErrors: string[] }) {
   if (fieldErrors.length === 0) return null;
   return (
-    <ul className="flex flex-col gap-1 rounded-lg border border-red-300 bg-red-50 p-3 text-xs text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300">
+    <ul className="flex flex-col gap-1 rounded-token border border-danger bg-danger-soft p-3 text-xs text-danger">
       {fieldErrors.map((err) => (
         <li key={err}>{err}</li>
       ))}
@@ -173,9 +174,9 @@ export function CostEntryForm({ jobNumber }: CostEntryFormProps) {
   return (
     <form
       onSubmit={handleSubmit}
-      className="flex flex-col gap-3 rounded-lg border border-zinc-300 p-3 dark:border-zinc-700"
+      className="flex flex-col gap-3 rounded-token border border-line bg-surface p-3"
     >
-      <h2 className="text-sm font-semibold">Add cost entry</h2>
+      <h2 className="text-sm font-semibold text-ink">Add cost entry</h2>
 
       <label className="flex flex-col gap-1.5">
         <span className={labelClass}>Category</span>
@@ -204,7 +205,7 @@ export function CostEntryForm({ jobNumber }: CostEntryFormProps) {
           <option value="committed">Committed</option>
           <option value="approved">Approved</option>
         </select>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">{STATE_EXPLAINERS[entryState]}</p>
+        <p className="text-xs text-muted">{STATE_EXPLAINERS[entryState]}</p>
       </label>
 
       <label className="flex flex-col gap-1.5">
@@ -285,22 +286,18 @@ export function CostEntryForm({ jobNumber }: CostEntryFormProps) {
         />
       </label>
 
-      <button
-        type="submit"
-        disabled={pending || !estimator}
-        className="h-11 w-full rounded-lg bg-zinc-900 text-sm font-semibold text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
-      >
+      <Button type="submit" size="md" disabled={pending || !estimator} className="w-full">
         {pending ? "Saving…" : "Add cost entry"}
-      </button>
+      </Button>
 
       {!estimator ? (
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+        <p className="text-xs text-muted">
           Pick who&apos;s estimating first.
         </p>
       ) : null}
 
       {error ? (
-        <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
+        <p role="alert" className="text-xs font-medium text-danger">
           {error}
         </p>
       ) : null}
@@ -400,7 +397,7 @@ export function CostCorrectionForm({
 
   if (done) {
     return (
-      <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+      <p className="text-xs font-medium text-success">
         Correction saved.
       </p>
     );
@@ -480,22 +477,18 @@ export function CostCorrectionForm({
         />
       </label>
 
-      <button
-        type="submit"
-        disabled={pending || !estimator}
-        className="h-11 w-full rounded-lg bg-zinc-900 text-sm font-semibold text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
-      >
+      <Button type="submit" size="md" disabled={pending || !estimator} className="w-full">
         {pending ? "Saving…" : "Save correction"}
-      </button>
+      </Button>
 
       {!estimator ? (
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+        <p className="text-xs text-muted">
           Pick who&apos;s estimating first.
         </p>
       ) : null}
 
       {error ? (
-        <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
+        <p role="alert" className="text-xs font-medium text-danger">
           {error}
         </p>
       ) : null}
