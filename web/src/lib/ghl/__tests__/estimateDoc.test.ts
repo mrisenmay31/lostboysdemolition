@@ -269,6 +269,31 @@ describe("buildEstimateDocPayload — line item amounts (stored customer_price)"
     ]);
   });
 
+  it("G1 fix 0: falls back to 'Demolition services' at the doc total when EVERY legacy line's customer_price is 0 (a re-push of a pre-redesign estimate) — the stored line names/order never appear in the doc", () => {
+    const estimate = makeEstimate({ quoted_price: 895.36 });
+    const lineItems: EstimateLineItemForDoc[] = [
+      makeLineItem({ name: "Kitchen Demo", sort_order: 1, customer_price: 0 }),
+      makeLineItem({ name: "Bathroom Demo", sort_order: 2, customer_price: 0 }),
+    ];
+    const payload = buildEstimateDocPayload(estimate, lineItems, makeContact());
+    expect(payload.items).toEqual([
+      { name: "Demolition services", description: "", qty: 1, amount: 895.36, currency: "USD", type: "one_time" },
+    ]);
+  });
+
+  it("G1 fix 0: a MIXED estimate (some zero, some priced) is left alone — the $0 line renders as-is, not folded into the fallback", () => {
+    const estimate = makeEstimate({ quoted_price: 500 });
+    const lineItems: EstimateLineItemForDoc[] = [
+      makeLineItem({ name: "Kitchen Demo", sort_order: 1, customer_price: 500 }),
+      makeLineItem({ name: "Free Consultation", sort_order: 2, customer_price: 0 }),
+    ];
+    const payload = buildEstimateDocPayload(estimate, lineItems, makeContact());
+    expect(payload.items).toEqual([
+      { name: "Kitchen Demo", description: "", qty: 1, amount: 500, currency: "USD", type: "one_time" },
+      { name: "Free Consultation", description: "", qty: 1, amount: 0, currency: "USD", type: "one_time" },
+    ]);
+  });
+
   it("uses the supplied job scope summary as the fallback item's description", () => {
     const estimate = makeEstimate({ quoted_price: 500 });
     const payload = buildEstimateDocPayload(estimate, [], makeContact(), {

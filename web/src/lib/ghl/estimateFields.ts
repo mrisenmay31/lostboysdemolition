@@ -28,6 +28,7 @@
 // "server-only") because it now has zero non-type dependencies of its own.
 // ============================================================
 
+import { resolvePricedLines } from "./pricedLines";
 import type { GhlCustomFieldWrite, GhlOpportunity } from "./types";
 import type { EstimateLineItemRow, EstimateRow } from "@/lib/estimates/types";
 
@@ -156,10 +157,21 @@ function money(n: number): string {
  *  block and the GHL estimate doc (estimateDoc.ts) always agree on every
  *  line's amount because both read the same stored number. A zero-line
  *  estimate mirrors estimateDoc.ts's fallback: a single "Demolition
- *  services" line at the doc total (quoted_price ?? total_bid). Any scope
- *  names that fell out of the Job Scope multi-select, and the GHL doc
- *  number once known, close out the block. Pure text — no GHL write logic
- *  here. */
+ *  services" line at the doc total (quoted_price ?? total_bid).
+ *
+ *  G1 fix 0 (same day, coordinator addendum): a LEGACY estimate — every
+ *  line's stored customer_price is 0, from before this redesign — folds
+ *  into that same fallback (resolvePricedLines, shared with
+ *  estimateDoc.ts) rather than listing every line at $0.00. Unlike the
+ *  GHL doc, Scope Notes still lists those legacy line names so the
+ *  crew-visible scope isn't lost — one `- <name>` line each, no
+ *  dash-amount, right after the fallback line. A MIXED estimate (some
+ *  zero, some priced) is left alone: every line renders with its own
+ *  stored price, $0 lines included verbatim.
+ *
+ *  Any scope names that fell out of the Job Scope multi-select, and the
+ *  GHL doc number once known, close out the block. Pure text — no GHL
+ *  write logic here. */
 export function buildScopeNotes(input: BuildScopeNotesInput): string {
   const { estimate, lineItems, droppedScopeNames, docNumber } = input;
   const lines: string[] = [];
@@ -181,14 +193,18 @@ export function buildScopeNotes(input: BuildScopeNotesInput): string {
 
   lines.push("");
   lines.push("Line items:");
-  if (lineItems.length > 0) {
-    const sorted = [...lineItems].sort((a, b) => a.sort_order - b.sort_order);
-    sorted.forEach((li) => {
-      lines.push(`- ${li.name} — ${money(li.customer_price)}`);
+  const docTotal = quoted ?? calc;
+  const sorted = [...lineItems].sort((a, b) => a.sort_order - b.sort_order);
+  const resolved = resolvePricedLines(sorted, docTotal);
+  if (resolved.usesFallback) {
+    lines.push(`- ${resolved.fallbackName} — ${money(resolved.fallbackPrice)}`);
+    resolved.droppedNames.forEach((name) => {
+      lines.push(`- ${name}`);
     });
   } else {
-    const docTotal = quoted ?? calc;
-    lines.push(`- Demolition services — ${money(docTotal)}`);
+    resolved.lines.forEach((li) => {
+      lines.push(`- ${li.name} — ${money(li.customer_price)}`);
+    });
   }
 
   if (droppedScopeNames.length > 0) {

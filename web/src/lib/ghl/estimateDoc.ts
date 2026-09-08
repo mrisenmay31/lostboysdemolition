@@ -30,9 +30,18 @@
 // so this builder can trust the stored prices without re-deriving or
 // re-validating that sum itself. allocateAmounts (allocation.ts) has no
 // callers left in this module — see that file's header note.
+//
+// G1 fix 0 (same day, coordinator addendum): every estimate that predates
+// this redesign stores customer_price = 0 on every line. Re-pushing one of
+// those verbatim would send the customer a document full of $0.00 lines —
+// pricedLines.ts's resolvePricedLines() catches that (every line's price
+// zero, or no lines at all) and folds it into the same "Demolition
+// services" fallback the true zero-line case already used. See that
+// module's header for the full rationale.
 // ============================================================
 
 import { ghlFetch, listEstimateDocs } from "./client";
+import { resolvePricedLines } from "./pricedLines";
 
 // ── Env accessor — lazy, called per-request, never at module scope ──────────
 // Duplicated (not imported) from client.ts's private getLocationId(): that
@@ -142,29 +151,32 @@ export interface CreateEstimatesDto {
 }
 
 // ── Item building — one line per line item, amount = its stored
-//    customer_price (estimate redesign, Session 18, 2026-09-08) ──────────
+//    customer_price (estimate redesign, Session 18, 2026-09-08); a legacy
+//    all-zero-price estimate folds into the "Demolition services"
+//    fallback instead (G1 fix 0 — see pricedLines.ts's header) ──────────
 
 function buildItems(
   lineItems: EstimateLineItemForDoc[],
   docTotal: number,
   jobScopeSummary: string,
 ): EstimateDocItem[] {
-  if (lineItems.length === 0) {
+  const sorted = [...lineItems].sort((a, b) => a.sort_order - b.sort_order);
+  const resolved = resolvePricedLines(sorted, docTotal);
+
+  if (resolved.usesFallback) {
     return [
       {
-        name: "Demolition services",
+        name: resolved.fallbackName,
         description: jobScopeSummary || "",
         qty: 1,
-        amount: docTotal,
+        amount: resolved.fallbackPrice,
         currency: "USD",
         type: "one_time",
       },
     ];
   }
 
-  const sorted = [...lineItems].sort((a, b) => a.sort_order - b.sort_order);
-
-  return sorted.map((li) => ({
+  return resolved.lines.map((li) => ({
     name: li.name,
     description: li.description ?? "",
     qty: 1,

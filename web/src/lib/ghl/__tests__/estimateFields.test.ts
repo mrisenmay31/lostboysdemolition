@@ -259,10 +259,41 @@ describe("buildScopeNotes", () => {
     expect(notes).toContain("- Custom Deck Tear-Out — $250.00");
   });
 
-  it("renders a zero-priced line at exactly $0.00 (real data — see CLAUDE.md)", () => {
+  it("MIXED estimate (some zero, some priced): a genuine $0 line renders as-is, alongside its priced sibling", () => {
+    const lineItems = [
+      makeLineItem({ name: "Kitchen Demo", sort_order: 1, customer_price: 500 }),
+      makeLineItem({ name: "Free Consultation", sort_order: 2, customer_price: 0 }),
+    ];
+    const notes = buildScopeNotes(baseInput({ lineItems, estimate: makeEstimate({ quoted_price: 500 }) }));
+    expect(notes).toContain("- Kitchen Demo — $500.00");
+    expect(notes).toContain("- Free Consultation — $0.00");
+  });
+
+  // ── G1 fix 0 (same day, coordinator addendum): legacy all-zero lines ──
+  // ── fold into the fallback, with names listed but no amounts ─────────
+
+  it("G1 fix 0: falls back to 'Demolition services' + lists the legacy names WITHOUT amounts when EVERY line's customer_price is 0", () => {
+    const lineItems = [
+      makeLineItem({ name: "Kitchen Demo", sort_order: 1, customer_price: 0 }),
+      makeLineItem({ name: "Bathroom Demo", sort_order: 2, customer_price: 0 }),
+    ];
+    const notes = buildScopeNotes(baseInput({ lineItems, estimate: makeEstimate({ quoted_price: 895.36 }) }));
+
+    const lines = notes.split("\n");
+    expect(lines).toContain("- Demolition services — $895.36");
+    expect(lines).toContain("- Kitchen Demo");
+    expect(lines).toContain("- Bathroom Demo");
+    // no dash-amount on the dropped names — they must not read as priced
+    expect(notes).not.toContain("- Kitchen Demo —");
+    expect(notes).not.toContain("- Bathroom Demo —");
+  });
+
+  it("G1 fix 0: a single all-zero line also falls back (indistinguishable from the multi-line legacy case)", () => {
     const lineItems = [makeLineItem({ name: "Haul Away", sort_order: 1, customer_price: 0 })];
-    const notes = buildScopeNotes(baseInput({ lineItems, estimate: makeEstimate({ quoted_price: 0 }) }));
-    expect(notes).toContain("- Haul Away — $0.00");
+    const notes = buildScopeNotes(baseInput({ lineItems, estimate: makeEstimate({ quoted_price: 500 }) }));
+    expect(notes).toContain("- Demolition services — $500.00");
+    expect(notes).toContain("- Haul Away");
+    expect(notes).not.toContain("- Haul Away —");
   });
 
   it("renders the dropped-scope-names note only when there are dropped names", () => {
