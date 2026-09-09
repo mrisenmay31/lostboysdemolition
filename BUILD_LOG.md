@@ -37,13 +37,112 @@ shipped.
 | Job Completed Airtable Auto | 8 | 🟡 In Progress | 2026-05-07 |
 | GHL Custom Fields + Mapping | — | 🟢 Live (19 fields) | 2026-05-15 |
 | Profitability Program v2 (plan) | 0–6 | 🟢 **Phase 0 COMPLETE 2026-08-18; Phase 1 Sessions 1+2 SHIPPED 2026-08-19** — Task 1 schema + Task 2 economics/commercial-lifecycle migrations **ALL APPLIED TO PRODUCTION** (heads `20260819052245` → `20260819141318`, 31 applied; pgTAP 102/102 + 78/78; identity backfill seeded families 1419/1420/1423); Task 3 forecast engine + Task 2 web integration (economics module, GHL pipeline/prefill, commercial lifecycle UI) merged to branch `claude/last-session-review-f7tqxw` (web 471/471, deno 317/317) — **web NOT yet deployed to Vercel** (separate Matt ask). Deviations 1–12 recorded in the phase plan. **Session 3 (Task 4) SHIPPED 2026-08-19:** `schedule_estimate` RPC **APPLIED TO PRODUCTION** (head `20260819191046`, 32 applied; branch GREEN 82/82), scheduling UI on the branch (web 537/537), `ghl-job-webhook` **v20 deployed** flag-UNSET (behavior-neutral). Matt to-dos (non-blocking): phone smoke + real estimate ≥1426 on the branch preview; authenticated webhook live fire. GHL-minting cutover still flips only at Phase 1 gate pass. **Sessions 4–5 (2026-08-20): Task 5A SHIPPED TO PROD + probed live (JOB-1105); 5B spike PASSED. Session 6 (2026-08-24): Task 5B Step 2 BUILT + FULLY REVIEWED on the branch** — 3 migrations + `google-calendar-webhook` rewrite + `/jobs/exceptions` UI; branch pgTAP 147/147, deno 411/411, web 596/596; **prod apply + deploy + probe await Matt**. **Session 8 (2026-08-25): Task 5B SHIPPED TO PROD** — 3 migrations applied (head `20260825171051`, 38 applied), `google-calendar-webhook` v2 deployed via the invariant, `SLACK_TEST_CHANNEL_OVERRIDE` set to #ops-test for the probe (unset it at probe close), probe legs 1/2 + echo termination proven live (estimate 1428 → JOB-1106; first-ever dispatcher Slack delivery; first real estimate ≥1429). **Session 9 (2026-08-25, same day): probe legs 3/5/6 COMPLETE — all six legs proven live, JOB-1106 torn down (`closed_lost`), override UNSET + confirmed absent. Task 5B is DONE.** **Session 10 (2026-08-25): Task 7 gate PASSED, permanent cutover live, MERGED TO MAIN — v2 PHASE 1 COMPLETE.** **Session 11 (2026-08-26): Phase 2 opened — v2 Task 6 (Job Dashboard `/jobs` + job detail `/jobs/[jobNumber]`) BUILT on branch `claude/v2-task6-job-dashboard` (10 commits, web-only, no migrations), all 5 task reviews + final whole-branch review clean after one fix wave; web 650/650, deno 411/411, build green, live-verified against prod. **MERGED TO MAIN (`c3d4e48..5663a46`, Matt's go) + production deploy VERIFIED — `/jobs` is LIVE; `/` flip still Task 8's.** Task 7 (manual ledger) completes Phase 2. **Session 12 (2026-08-26, same day): v2 Task 7 SHIPPED — migration `manual_ledger_rpcs` APPLIED TO PRODUCTION (version `20260826180811`, 39 applied), 4 ledger writer RPCs live, all reviews clean (2 review-caught defects fixed), live smoke on JOB-1107 proved every leg incl. the overrun alert + note preservation + snapshot invariant, MERGED TO MAIN (`a0a92a2..0e893aa`) + production deploy VERIFIED — `/jobs/[jobNumber]/costs` + `/revenue` LIVE. Phase 2 BUILD COMPLETE. **Session 13 (2026-08-27): the Phase 2 gate PASSED (estimate 1430 → JOB-1108, phone-driven E2E; audit-render gap fixed+deployed mid-gate `01d48a3..91a5531`) — v2 PHASE 2 COMPLETE. Session 14 (2026-08-27): Phase 3 opened — Task 8 split 8a/8b; 8a (owner auth) + Task 9 (forecast overrides) built + review-clean on branch. Session 15 (2026-08-27): the 8a gate sequence ran clean — Supabase Auth configured (token_hash templates), Matt promoted to owner (`matt@lostboysdemolition.com` is the ruled sign-in address), non-FF merge `34ab995` pushed, deploy verified (proxy proven via deep-link `next=`), phone smoke PASSED. 8a + Task 9 LIVE: `/jobs/*` owner-gated, `/` flip live, estimator surface unchanged. TASKS 8a + 9 CLOSED; next = 8b (foreman checklists + Phase 3 gate + `action_path` migration)** **Session 16 (2026-09-02, docs-only): ADOPTION CHECKPOINT — zero real usage found (64 real Fillout estimates since discovery vs 0 in the app); Matt ruled "dashboard is the product, bare bones first, manual OK"; 8b NOT built; proposal (owner "Mark started/completed" action instead of the foreman area; freeze Phases 4–6; 30-day manual loop) + 3 open questions PENDING — see `docs/superpowers/plans/2026-09-02-adoption-checkpoint-assessment.md`** **Session 17 (2026-09-02, docs-only): ALL RULED — 8b = status action (staged `2026-09-02-v2-task8b-status-action-staged.md`), anyone enters actuals → owner auth to go dormant, quotes = itemized GHL docs, engine 7-day rules, Phases 4–6 FROZEN; and the ESTIMATE BUILDER REDESIGN APPROVED (spec + plan + mockup) — builds Session 18, before 8b.** | 2026-09-02 |
-| Estimate builder redesign | B/v2 | 🟡 **BUILT + WHOLE-BRANCH-REVIEWED on branch `claude/estimate-redesign` (Sessions 18–19, 2026-09-08; head `99d31d4`, 35 commits, pushed to origin) — verdict "Ready to merge WITH FIXES": 0 Critical, 3 Important (all ruled; fix wave STAGED in `final-fix-wave-brief.md`), all 10 mechanical assertions pass, migration assessed safe to apply.** W closed after 4 fix rounds (the last two driven by Next 16's `replaceState`-cancels-pending-navigation mechanism). NOT merged; migration `20260903120000` NOT applied; production untouched. Branch suites: web 1143/1143, deno 411/411, lint 0 errors, build green. Next = final fix wave → scoped re-review → Matt's gates (`gate-sequence.md`: migration + deploy in ONE sitting) → phone smoke on estimate ≥1431 | 2026-09-08 |
+| Estimate builder redesign | B/v2 | 🟢 **SHIPPED TO PRODUCTION 2026-09-08 (Session 20)** — final fix wave review-clean; migration applied (prod version `20260908213512`, 40 applied; repo file `20260903120000`); merged `89f6f10`; deploy verified (`/` 307→`/jobs` anon, owner auth dormant). Gate 4 phone smoke PARTIAL: two prod defects found + hotfixed same session (`bfe82b8` unlayered `button{color:inherit}` beat every Tailwind text utility; `d8546c2` GHL doc 422 on non-E.164 phone — pre-existing since Phase B). Estimate 1431 created via the drafts path, GHL contact+opportunity pushed; **doc re-push + GHL checks + revise check still owed**. Suites: web 1204/1204, deno 411/411 golden intact. First real estimate ≥1432 | 2026-09-08 |
 
 Supabase project for all functions: `eiqqqwajmcpcwhvxxnhx`.
 
 ---
 
 ## Entries
+
+### 2026-09-08 — Session 20: ESTIMATE BUILDER REDESIGN SHIPPED TO PRODUCTION — final fix wave (3 Important + 6 minors) review-clean, migration APPLIED (prod version `20260908213512`, 40), merged `89f6f10`, deploy verified; Gate 4 phone smoke found TWO production defects, both hotfixed same session (`bfe82b8` CSS cascade, `d8546c2` E.164 phone); estimate 1431 created via the drafts path (GHL doc re-push still owed)
+
+**Model directive (Matt, session open): "the Fable implementer was only a one-time thing. Use Sonnet as the
+executor and Opus as the reviewer."** The standing model is restored: Sonnet implements, Opus reviews (task +
+whole branch). Memory + CLAUDE.md corrected; the Session 19 "implementers are Fable from here on" line is void.
+
+**Session-open metric:** Airtable `Estimates` max ID **372** (unchanged since S19 close; 3 real Fillout
+estimates were created earlier that day); app estimates 21 → **22 at close** (1431 = Matt's smoke, a TEST job
+name). First real estimate is now **≥1432**.
+
+**1. Final fix wave (ONE sonnet implementer, `fcfc7cc..5889f28`, 6 commits) → ONE opus scoped re-review: ALL 9
+findings ADDRESSED, no new Critical/Important.** Important 1 (`b2496a7`): detail page hides `QuoteOverridePanel`
+when any line has `customer_price ≠ 0` (note "Line prices are fixed on this version — use Revise to change the
+price.") AND `repo.ts` `updateQuote` throws a classified `invalid_input` ("… — revise to change the price") on
+priced lines (4 repo tests incl. numeric-string coercion). Important 2 (`baa665b`): revise CARRIES the parent's
+allocation — `wizardStateFromEstimateDetail` seeds `pricesTouched=true`, `quotedPrice = lineSum ≠ bid ? lineSum :
+null` (cent-exact), reason chip/text from `quote_override_reason` (named chip → chip, else "Other…" + text);
+resume reconciliation no-op + Financial-edit re-split confirmed unchanged (6 tests). Important 3 (`ac46198`):
+`listDrafts` queries `limit+1` → `{rows, truncated}`, never throws on volume; list page shows "Showing the newest N
+drafts." (6 tests). Minors 4+8 (`45e128d`): `CURRENCY_IN_TEXT_PATTERN` on the custom-line input (dashed chip
+disabled + hint) and `estimateDate` `YYYY-MM-DD|""` regex. Minors 5+7 (`0a0d2c0`): `shouldHideBottomNav` on the
+three wizard routes; `Banner` warning → `role="status"`. Minors 9+11 (`5889f28`): `handleNewEstimate` strips
+`ghlOpportunityId`/`ghlContactId` (keyed on `ghlIdentity === null` — re-reviewed SAFE against the `replaceState`
+invariant: still exactly one call site); `stepQuery.ts` wording. Re-review's 5 new Minors PARKED with rulings
+(ledger): stale `scopeLineHasCurrency` comment in `validate.ts:57`; a wrong test name in `wizard.test.ts`
+(equal-sum case); Minor 9 also scrubs the GHL params after a FAILED prefill so a reload can't retry (accepted;
+follow-up = narrow to the RESET path); Important 1's note ships as `Banner tone="warning"` not a muted note
+(SURFACED to Matt — shows on every redesign-era estimate; one-word `tone="info"` if he wants it quieter); a rate
+change between versions can make a carried revise fail the line-sum guard at Save (the CARRY ruling's accepted
+consequence). Controller snapshot at `5889f28`: web **1188/1188**, deno **411/411** golden intact, lint 0/1, tsc
+clean, build green, `pricing.ts` diff vs main EMPTY.
+
+**2. Gate 1 — migration → production (Matt's go).** `apply_migration estimate_redesign_schema` with the committed
+SQL (`20260903120000_estimate_redesign_schema.sql`, commit `90fcbae`, md5 `52eec903…`). **Production version is
+`20260908213512`** (the MCP timestamps its own version — Session 12 precedent; the repo filename stays
+`20260903120000`); head advanced, **40 applied**. Post-apply catalog asserts ALL PASS: the 4 new columns with the
+committed types/defaults/CHECK; counts UNCHANGED (estimates 21, line items 18 all `customer_price 0`, financial
+details 5, jobs 6); `estimate_drafts` 0 rows, RLS on, 0 policies, 0 anon/authenticated/PUBLIC privileges,
+service_role 7; immutability def has both new columns (`search_path=public`); v2 RPC has the line-sum guard;
+all 4 RPCs anon/authenticated EXECUTE false, service_role true; 4 estimate triggers intact; `get_advisors`
+security = the known INFO (now 37 tables) + the 3 pre-existing WARNs, nothing new. **Byte-parity proof:**
+`md5(pg_proc.prosrc)` of all 5 function bodies in production == md5 of the bodies in the committed file.
+
+**3. Gate 2 — merge (Matt's go).** Non-FF merge `claude/estimate-redesign` (42 commits from `41098b2`, head
+`5889f28`) → main **`89f6f10`**; `git diff branch main -- web/ supabase/` EMPTY and whole-tree EMPTY; pushed
+`41098b2..89f6f10` (carried the unpushed S19 docs sync `117a584`). **Gate 3 — deploy verify (read-only, no
+separate go):** deployment `dpl_7717wv9…` READY; anon `/` 307→`/jobs` (old app went to `/estimates` — proof the
+new code serves), `/jobs` 200, `/estimates` 200 (= `listDrafts` succeeded), `/estimates/new` 200, random drafts
+UUID 404, `/auth/sign-in` 200 (dormant), `/jobs/exceptions` 200. `OWNER_AUTH_ENABLED` ABSENT in Vercel prod
+(dormant, ruled). Deploy-ordering window: migration 15:35 → deploy READY ~15:45 MDT, no itemized creates in it.
+
+**4. Gate 4 — Matt's phone smoke: PARTIAL, two production defects found and fixed same session.**
+- **Finding #1 (screenshot): the pressed Job-type segment rendered ink-on-ink — label invisible.** Root cause
+  (from the served CSS): `globals.css` `button,input,textarea{font:inherit;color:inherit}` was UNLAYERED; Tailwind 4
+  emits utilities in `@layer utilities` and an unlayered rule beats any layered rule regardless of order, so
+  `color:inherit` overrode EVERY `text-*` utility on EVERY `<button>` (pressed segments/chips, AND `Button`
+  primary/danger `text-white` — the orange Next button showed ink text too). Never caught: the "both themes"
+  assertion checked token definitions, not cascade layering; no test renders CSS. **Hotfix `bfe82b8`** (sonnet,
+  controller-reviewed diff): both rules moved into `@layer base`. Served CSS verified post-deploy.
+- **Finding #2: "Save and send" created estimate 1431 correctly but the GHL estimate DOCUMENT push failed —
+  `422 contactDetails.Phone number must be in E.164 format`** (`client_phone` "8011231234"). PRE-EXISTING since
+  Phase B (code identical at `41098b2`): every prior successful doc push used seeded `+1801555xxxx` phones — this
+  was the first human-typed phone ever pushed, i.e. Dane's first real estimate would have hit it. **Hotfix
+  `d8546c2`** (sonnet; opus review SHIP, 3 minors parked — add 3 edge tests, `+0…` unchecked/harmless, fixture
+  cast): pure `toE164Phone` (US default) applied ONLY in `push.ts` `toDocContact` as `toE164Phone(phone) ??
+  phone` (raw fallback so a genuinely bad number still 422s loudly). 16 new tests; web **1204/1204**.
+- **What the smoke PROVED (all verified in prod):** Save as draft on step 1 → URL flipped to
+  `/estimates/drafts/67d6225b…?step=1`, first-ever `estimate_drafts` row; kill-tab → resume from the drafts list
+  WORKED; Contractor business name persisted (`client_business_name`); **estimate 1431 v1**: total_bid 4520.36,
+  quoted 4460.18 reason "Competitive", lines Bathroom Demo 2260.18 + Cabinet Removal 2200.00 = quoted to the cent,
+  financial_details customer_price 4460.18 / other 150 / expected dump 130 / 28.77%; draft `promoted_estimate_id`
+  = 1431 (gone from the drafts section); GHL contact `whxAojCHHyXaSnWX4u8T` + opportunity `L0fyEetq9mAXe4fXBznT`
+  created, fields pushed; status `draft` (expected — "Save and send" = create + push; `sent` is the lifecycle
+  action).
+- **STILL OWED (Gate 4 remainder, next session or Matt solo):** tap Push on 1431 (fields target attaches to the
+  existing opportunity, doc target creates) → verify `ghl_push_state.doc_pushed_at` + doc number; GHL doc lines =
+  typed prices, opportunity value = 4460.18, no currency in Scope Notes' crew text; Revise on 1431 (no Save-as-draft
+  control; carried allocation); the GHL-first draft round-trip; the amber banner ruling. 1431 is a TEST row in GHL
+  (contact "Joe Contractor") — close as lost / cleanup per Matt.
+
+**Rulings this session (ledger `progress.md`):** the 5 parked re-review minors above; Gate 3 run without a
+separate go (read-only verification inside the open ordering window); hotfixes pushed on Matt's request without a
+separate merge go (the request was to see the fix on the phone); hotfix #1 reviewed by the controller (CSS, no
+logic), hotfix #2 by opus (GHL money path).
+
+**Cleanup list for Matt's per-item OK (delete nothing until then):** unreferenced files `EstimateBuilder.tsx`,
+`LineItemCard.tsx`, `ScopePickerSheet.tsx`, `StickyTotalBar.tsx`, `lib/ghl/allocation.ts`; branches
+`claude/estimate-redesign` (merged), `claude/hotfix-button-text-layer` (merged), `claude/hotfix-ghl-doc-phone-e164`
+(merged), plus the older `claude/v2-task8a-owner-auth` + `claude/last-session-review-f7tqxw`; worktrees
+`.claude/worktrees/estimate-redesign` + `.claude/worktrees/task8a`; SDD ledger dir
+`.superpowers/sdd/2026-09-02-estimate-builder-redesign/`; GHL test contact/opportunity for 1431; the GHL TEST opp
+`UuTLn5Xg2Bb9EEj4UUBv`.
+
+**Process notes:** `scripts/review-package` writes relative to the shell cwd — run from the worktree it lands in
+`<worktree>/.superpowers/…` (moved to the canonical ledger dir; same hazard as S19's stray ledger). The MCP
+`apply_migration` version ≠ repo filename is now a TWICE-seen precedent (S12, S20) — record both numbers every
+time. `vercel inspect <deployment-url> --wait` is a clean way to block on a production build. `caffeinate -dimsu -t
+21600` was started (PID 28430) at Matt's request; it expires on its own.
 
 ### 2026-09-08 — Session 19: WIZARD FIX LOOP CLOSED (rounds 2–4) + WHOLE-BRANCH REVIEW PASSED "WITH FIXES" on branch `claude/estimate-redesign` (head `99d31d4`, 35 commits); final fix wave (3 Important, ruled) STAGED for next session; NOT merged, migration NOT applied
 
