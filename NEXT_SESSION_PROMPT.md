@@ -1,4 +1,14 @@
-Lost Boys Demolition ops system. Read CLAUDE.md, then DISCOVERY_2026-07-31.md (business ground truth), then
+# Lost Boys Demolition handoff
+
+## Profitability planning · December 8, 2026
+
+Start with the [second brain and profitability blueprint](docs/2026-12-08-second-brain-profitability-blueprint.md) and the Session 21 entry in [the build log](BUILD_LOG.md). Matt also has a [Google Docs copy](https://docs.google.com/document/d/1w9zL8K87SM-C6rRPvqi7jLucwTFshypIC1RlkXXhm_w/edit).
+
+For the next planning discussion, pick up with Matt on how to define profitability at each level and which actions agents may take. The blueprint records the agreed workflow and the Gusto, Coast, billing, and Calendar checks still needed before automating it.
+
+## Prior application handoff · September 2026
+
+For application work, read CLAUDE.md, then DISCOVERY_2026-07-31.md (business ground truth), then
 BUILD_PLAN.md (`AMENDED 2026-09-02` block), then the **Session 20 BUILD_LOG entry (2026-09-08)** — it is the
 state of record: the estimate builder redesign is LIVE in production.
 

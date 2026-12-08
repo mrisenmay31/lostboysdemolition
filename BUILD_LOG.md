@@ -45,6 +45,17 @@ Supabase project for all functions: `eiqqqwajmcpcwhvxxnhx`.
 
 ## Entries
 
+### 2026-12-08 — Session 21 · Second brain and profitability planning
+
+Matt selected a company-owned Obsidian vault for the playbook and job lessons. Supabase will hold job-level facts, and GitHub will hold calculation logic, integrations, and tests. Scheduling supplies the common job number. The blueprint follows a job from its frozen bid through daily costs, closeout, and a possible estimating-rule change. [Markdown blueprint](docs/2026-12-08-second-brain-profitability-blueprint.md) · [Google Doc](https://docs.google.com/document/d/1w9zL8K87SM-C6rRPvqi7jLucwTFshypIC1RlkXXhm_w/edit)
+
+- Compare job-total Gusto hours against original and revised budgets daily. Show daily and cumulative usage. No foreman scope-by-scope time allocation is required.
+- Coast supplies job expenses. Invoicing runs through GoHighLevel using Stripe. Dane maintains expected finish dates in the crew Google Calendar. A date change alone does not change the approved budget.
+- Still to verify with a real job: job-number availability and daily data retrieval in Gusto and Coast, invoice and payment matching, and Calendar date changes after a job starts.
+- Matt deferred the definitions of profit by job, crew, and company and the scope of agent authority. The home for signed originals and receipts is also open.
+
+This session produced planning documents. The last recorded application deployment and its pending smoke check are in Session 20.
+
 ### 2026-09-08 — Session 20: ESTIMATE BUILDER REDESIGN SHIPPED TO PRODUCTION — final fix wave (3 Important + 6 minors) review-clean, migration APPLIED (prod version `20260908213512`, 40), merged `89f6f10`, deploy verified; Gate 4 phone smoke found TWO production defects, both hotfixed same session (`bfe82b8` CSS cascade, `d8546c2` E.164 phone); estimate 1431 created via the drafts path (GHL doc re-push still owed)
 
 **Model directive (Matt, session open): "the Fable implementer was only a one-time thing. Use Sonnet as the
