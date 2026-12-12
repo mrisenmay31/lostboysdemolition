@@ -45,6 +45,14 @@ Supabase project for all functions: `eiqqqwajmcpcwhvxxnhx`.
 
 ## Entries
 
+### 2026-12-11 — Session 22 · Agent feedback and GBrain review
+
+Reviewed how Kenshi Arasaki’s team records the reason behind a correction and retrieves it on later tasks. For Lost Boys, a documented correction could improve the next daily job brief, while a field lesson could improve the next bid. For example, an agent that attributes an entire overrun to estimating should check for approved added work before drawing that conclusion. [Interview](https://www.youtube.com/watch?v=oYPrhYiPaMY&t=291s)
+
+Reviewed Garry Tan’s GBrain as an optional way for agents to search and cite Obsidian closeout notes. The proposed pilot is to index a few real notes locally, give the agent read-only access, and compare its answers with ordinary Obsidian search on Jackson’s next comparable bid. Verify that it cites the right job, picks up a correction from Dane, and flags an unexplained variance. A one-time import is a snapshot, and default Git sync follows committed changes. [GBrain repository](https://github.com/garrytan/gbrain) · [Sync behavior](https://github.com/garrytan/gbrain/blob/master/docs/guides/live-sync.md)
+
+GBrain adoption remains open. This was a research review only. Session 21 records the agreed blueprint and the outstanding profitability and agent-authority decisions.
+
 ### 2026-12-08 — Session 21 · Second brain and profitability planning
 
 Matt selected a company-owned Obsidian vault for the playbook and job lessons. Supabase will hold job-level facts, and GitHub will hold calculation logic, integrations, and tests. Scheduling supplies the common job number. The blueprint follows a job from its frozen bid through daily costs, closeout, and a possible estimating-rule change. [Markdown blueprint](docs/2026-12-08-second-brain-profitability-blueprint.md) · [Google Doc](https://docs.google.com/document/d/1w9zL8K87SM-C6rRPvqi7jLucwTFshypIC1RlkXXhm_w/edit)

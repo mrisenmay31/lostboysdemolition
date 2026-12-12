@@ -1,10 +1,12 @@
 # Lost Boys Demolition handoff
 
-## Profitability planning · December 8, 2026
+## Profitability planning · December 11, 2026
 
 Start with the [second brain and profitability blueprint](docs/2026-12-08-second-brain-profitability-blueprint.md) and the Session 21 entry in [the build log](BUILD_LOG.md). Matt also has a [Google Docs copy](https://docs.google.com/document/d/1w9zL8K87SM-C6rRPvqi7jLucwTFshypIC1RlkXXhm_w/edit).
 
 For the next planning discussion, pick up with Matt on how to define profitability at each level and which actions agents may take. The blueprint records the agreed workflow and the Gusto, Coast, billing, and Calendar checks still needed before automating it.
+
+Session 22 in [the build log](BUILD_LOG.md) records the GBrain review. If Matt wants to try it after a few real closeouts, use the next comparable bid to test whether Jackson can retrieve a relevant, correctly cited field lesson faster than with Obsidian search. GBrain is a candidate for that experiment. The job figures come from the app.
 
 ## Prior application handoff · September 2026
 
