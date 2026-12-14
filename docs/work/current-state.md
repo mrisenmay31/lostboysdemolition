@@ -21,14 +21,14 @@ access and approval roles, travel/loading and other paid-time coding, receipt an
 and which source checks Matt authorizes. Use the [active plan](../../BUILD_PLAN.md#30-day-implementation-plan)
 and [December roadmap](../2026-12-14-profitability-roadmap.md).
 
-**Recovery and local evidence.** The pre-amendment docs checkpoint on `main` is
-`cdd5fb943cb80820a5f4fa0be16114e122b12112`. The tree was clean at that checkpoint. Cached parity
-was 4 ahead and 0 behind local `origin/main`. No fetch ran. On resume the named agent checks
-`git rev-parse HEAD`, `git status --short`, and `git worktree list` to establish live local state.
-The earlier code assessment used `97e7bfd` and recorded web 1204/1204, Deno 411/411 including pricing,
-and typecheck after Next typegen. Eight database suites could not run without the local server,
-pgTAP and pre-existing schema. Session 25 did not rerun those tests. Fresh combined documentation
-reviews are pending. No deployment, push or live-account check took place.
+**Recovery and local evidence.** The reviewed pre-close checkpoint on `main` is
+`f91513d4eef7a0f588a5b227a11188570a64237a`. The tree was clean and cached parity was
+9 ahead and 0 behind `origin/main`. No fetch ran. Both named reviewers approved the final wording
+fix after the whole-range and fix-round reviews passed. Independent documentation checks and a
+fresh-session walkthrough passed. See the [review disposition](../../BUILD_LOG.md#session-25-review-disposition).
+On resume, establish the local state with `git rev-parse HEAD`, `git status --short`, and
+`git worktree list`. Application test counts in the log are historical. Session 25 made no
+deployment, push, release, or live-account check.
 
 **Deployment and evidence gaps.** Session 20 on September 8 recorded the redesigned estimate builder
 and job routes live at `d8546c2`. The owner gate had shipped earlier, but owner auth was dormant at

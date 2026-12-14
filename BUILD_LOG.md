@@ -54,21 +54,37 @@ Matt approved formalizing session start, close and reviews, and updating the imp
 The workflow covers interrupted closes, approval evidence and blind dual fix reviews. The plan
 requires authorization before live checks and preserves provisional warnings when a firm forecast is paused.
 
-Matt also approved a narrow exception to Session 24's model policy. Only a separate, fresh, read-only
+On December 14 Matt also approved a narrow exception to Session 24's model policy, recorded in
+`54527a0b805e6692e3618cc719e69eecbdd920b6`. Only a separate, fresh, read-only
 GPT-6.3 Astra High instance at Standard speed replaces GPT-6.2 Astra for independent Codex reviews.
 Claude Opus 5.5 remains paired for sensitive reviews. Advisors still perform no reviews or execution.
 GPT-6.3 Astra has no execution, editing, fixing, verification or implementation role. Claude Fable 5.2
 remains advisor-only. The authoritative wording lives under Standing Instructions in [CLAUDE.md](CLAUDE.md#standing-instructions).
 Private project memory pointers were aligned with repo policy and the recovery documents.
 
-Local checkpoints on `main` were `fb83233` for the plan, `860e08f` for procedures and their skill
-wrappers, and `cdd5fb943cb80820a5f4fa0be16114e122b12112` for current state. At the last checkpoint
-the tree was clean and cached parity was 4 ahead and 0 behind local `origin/main`, with no fetch.
+**Review outcome.** Fresh isolated Claude Opus 5.5 and GPT-6.3 Astra High reviewers each returned
+APPROVE WITH NITS on the whole range from `97e7bfdc5ccdf6d356c368e4f5a70fe6813204a0` and
+the fix range from `2173574c516e9b55d47f475080c18ecc0d938cf7`, both ending at
+`49229b3afcc6ca9689d9ef7b036f7df3f26d0f3c`. The Codex dispatch explicitly selected T3's default
+Standard service tier. Both reviewers used the newly documented pinned immutable-object mode for
+the docs-only re-review. Both then returned APPROVE on the two-file wording fix from
+`49229b3afcc6ca9689d9ef7b036f7df3f26d0f3c` through
+`f91513d4eef7a0f588a5b227a11188570a64237a`, with no remaining objections.
+The [Session 25 review disposition](#session-25-review-disposition) records closure evidence.
+
+**Independent pre-close verification.** GPT-6.2 Sol checked reviewed checkpoint
+`f91513d4eef7a0f588a5b227a11188570a64237a`. Local `main` was clean with cached parity of
+9 ahead and 0 behind `origin/main`. No fetch ran. The combined range from
+`97e7bfdc5ccdf6d356c368e4f5a70fe6813204a0` covered 8 commits and 10 Markdown paths.
+`git diff --check 97e7bfd..f91513d` passed. At `49229b3`, 42 of 42 local links and anchors
+resolved, and the final two-file wording delta changed none of them. A fresh-session walkthrough passed.
+
+**Historical application evidence.**
 The prior code assessment at `97e7bfd` recorded web 1204/1204, Deno 411/411 and typecheck after Next
 typegen. Eight database suites were unavailable. The four scratch-only findings are documented in the
-[regression checks](BUILD_PLAN.md#implementation-dependencies-and-regression-evidence). No tests were
-rerun. Fresh combined documentation reviews were pending when this entry was written. Session 25
-made no application changes or live-account checks, migrations, deployments or pushes.
+[regression checks](BUILD_PLAN.md#implementation-dependencies-and-regression-evidence). Session 25
+ran documentation checks and made no application changes, live-account checks, migrations, deployments,
+releases or pushes. No Phase 1 work was staged.
 
 **September carryover.** See Session 20 below and the permanent September handoff in
 `git show 97e7bfd:NEXT_SESSION_PROMPT.md`. The 1431 smoke, banner decision and per-item cleanup
@@ -78,6 +94,21 @@ the unmounted draft-route push, and the remaining check and UI notes listed ther
 
 **Resume.** Phase 1 remains pending. Start from [current state](docs/work/current-state.md) and present
 the scoped kickoff and named model assignments to Matt for explicit approval.
+
+#### Session 25 review disposition
+
+GPT-6.2 Sol consolidated these findings independently of the authors and reviewers.
+
+| Finding | Severity | Call and closure evidence |
+|---|---|---|
+| Opus precheck P2-1, P2-2 | P2 | Accepted. `2173574` made dual fix rounds blind and added partial-close recovery from the committed state/log pair with dated approval checks. |
+| Opus precheck P2-3, P2-4 | P2 | Accepted. `2173574` kept provisional risk visible during a firm forecast pause, mapped pilot gates, and retained manual fallback. |
+| Opus precheck P3-1 through P3-4 | P3 | Accepted. `2173574` corrected the state shape, gated live estimate 1431 checks, marked historical vendor and memory guidance, and recorded range evidence and the authorized-kickoff adoption comparison. |
+| CR-1, CR-2 | Major | Accepted. Both reviewers confirmed at `49229b3` that review stays local and read-only, and that recording a release outcome follows Matt's go and the release. |
+| F1, F2 | Nit | Accepted. Both reviewers confirmed at `49229b3` that the Codex exception is review-only and that reply references or a named non-reviewer's disposition can supply evidence. |
+| Checkout observation | Procedure deviation | Recorded. The Codex reviewer read pinned immutable Git objects from an attached checkout at `2173574` with no live access. `49229b3` expressly allows this mode for docs-only reviews going forward, with isolated reviewers and pinned full SHAs. |
+| CR-3, N2 | Wording | Accepted and fixed at `f91513d`. Both reviewers approved the fetch terminology and the short wrapper's explicit prohibition on writes. |
+| N1 | Close record | Accepted and resolved in this Session 25 entry and the paired state update. Both record the exact pre-close checkpoint and closed review status. |
 
 ### 2026-12-14 — Session 24 · Model assignment and advisor policy (docs only)
 
