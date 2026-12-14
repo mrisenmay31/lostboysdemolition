@@ -21,8 +21,9 @@ Checklist
    isolated GPT-6.3 Astra instance named with High reasoning and Standard speed (the default tier, which excludes Fast
    and priority modes). Do not use a CLI default model. The advisor session never reviews or executes, even when a
    reviewer instance runs the same model, and Claude Fable 5.2 never reviews. GPT-6.2 Astra no longer serves as the
-   Codex reviewer. GPT-6.3 Astra takes no implementation or verification work. When either named reviewer is
-   unavailable, say so and wait for Matt's decision, with no implicit fallback.
+   Codex reviewer. GPT-6.3 Astra writes no files, including documentation, logs or memory, and takes no
+   implementation, execution or verification work. When either named reviewer is unavailable, say so and wait
+   for Matt's decision, with no implicit fallback.
 4. Give both reviewers identical requirements and full base and head commit SHAs. Confirm both before reading.
    Fresh isolated docs-only reviewers may read only the supplied brief and verified immutable Git objects, using
    local read-only inspection to resolve and read them. Work requiring a checkout uses separate exact detached

@@ -52,8 +52,9 @@ revert, stash, clean or push. Those need Matt's go.
 | Remote parity | `git rev-list --left-right --count HEAD...@{upstream}` | Label **cached** when the remote ref is from an earlier fetch. Label **verified** only when a fetch ran this session, with the time |
 | Deployment, when applicable and permitted | Platform read (Vercel, Supabase) | Label **verified live** with what was observed, otherwise **last recorded** from current-state |
 
-A fetch is read-only and allowed when the permission gate allows network reads. Skip it otherwise and keep the
-parity label as cached. Anything that touches production, secrets or a live account waits for explicit permission.
+Skip fetching during local-only inspection and label remote parity **cached**. An optional authorized fetch
+reads the remote and updates local Git metadata, including remote-tracking refs, so it is a separate action.
+Anything that touches production, secrets or a live account waits for explicit permission.
 
 ### 2. Load context in this order
 
