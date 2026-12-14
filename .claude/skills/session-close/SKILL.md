@@ -18,4 +18,6 @@ Checklist
 4. Replace `docs/work/current-state.md` in place and append a `BUILD_LOG.md` entry. Keep memory to durable facts.
 5. Use the location words Local, Committed, Pushed, Deployed, Verified live, Replay and Pending.
 6. Commit owned files with a pathspec. Commit the log and current-state together when both change. Push only on Matt's go.
-7. For a release, complete the evidence and rollback checklist on the workflow page first.
+7. Complete the pre-release checklist before asking for Matt's release go. After his go, the named authorized
+   executor performs the release and gathers applicable readbacks. The writer records the actual results and
+   rollback status.

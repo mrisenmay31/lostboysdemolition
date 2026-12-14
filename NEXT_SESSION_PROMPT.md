@@ -4,9 +4,9 @@ This file is a stable pointer. It carries no running status. Read these in order
 
 1. [CLAUDE.md](CLAUDE.md) or [AGENTS.md](AGENTS.md), including the
    [Model assignment and advisor policy](CLAUDE.md#model-assignment-and-advisor-policy-matt-2026-12-14) section.
-   In an advisor session GPT-6.3 Astra and Claude Fable 5.2 are advisor-only and never edit files, run commands, fix,
-   deploy or review. The single exception is a separate, read-only GPT-6.3 Astra reviewer (High reasoning, Standard
-   speed) dispatched by name for independent review only.
+   Claude Fable 5.2 is advisor-only across all sessions. GPT-6.3 Astra shares that boundary except for a separate,
+   fresh, read-only independent Codex reviewer named with High reasoning and Standard speed. Neither model
+   writes files or takes implementation, verification or execution work. The advisor never reviews.
 2. [docs/development/agent-workflow.md](docs/development/agent-workflow.md), the manual procedures for session start,
    session close and review gates. Skill wrappers live in `.claude/skills/`.
 3. `docs/work/current-state.md`, the one current state with the next endpoint, blocked items and evidence.

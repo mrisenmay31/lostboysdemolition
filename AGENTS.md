@@ -6,17 +6,18 @@ The authoritative model policy is the
 [Model assignment and advisor policy](CLAUDE.md#model-assignment-and-advisor-policy-matt-2026-12-14) section under
 Standing Instructions in CLAUDE.md. Apply it in full.
 
-**Hard advisor boundary.** In an advisor session GPT-6.3 Astra and Claude Fable 5.2 are strictly advisor-only in
-every role, including as a parent, a child, a retry, an emergency and a fallback. They never write or edit code or
-project files, run commands or tests, apply fixes, migrations or deployments, take production actions
-or perform adversarial reviews. All execution goes to explicitly named eligible agents. Claude Fable 5.2 has no
-exception.
+**Hard advisor boundary.** Claude Fable 5.2 is advisor-only in all sessions and roles, including parent, child,
+retry, emergency and fallback. GPT-6.3 Astra has the same boundary except for the separate review role below.
+Across all sessions neither model writes or edits any files, including documentation, logs or memory, or serves
+as implementer, executor or verifier. Advisors never run commands or review. All operational actions go to
+explicitly named eligible agents.
 
-**Independent Codex reviewer.** The one exception is a separate, fresh, isolated GPT-6.3 Astra reviewer dispatched
-by name with High reasoning and Standard speed (the default tier, which excludes Fast and priority modes). It is
-read-only and returns findings only in its reply. It cannot implement, edit or write files, run operational
-commands, fix, test, migrate, verify, merge, release or deploy, and it has no secrets or production access. The
-advisor session never reviews or executes, even when a reviewer instance runs the same model.
+**Independent Codex reviewer.** The only exception is a separate, fresh, isolated, read-only GPT-6.3 Astra
+instance dispatched by name with High reasoning and Standard speed, the default tier excluding Fast and priority
+modes. It returns a verdict and findings in its reply only. It reads the supplied brief and pinned local artifacts,
+with no secrets, live or production access, peer findings, file writes or operational actions. For docs-only reviews,
+the artifacts may be verified immutable Git objects. Work requiring a checkout uses a separate exact detached
+checkout. Follow the [review procedure](docs/development/agent-workflow.md#running-a-dual-review).
 
 ## Session procedures
 
@@ -33,4 +34,4 @@ session close and review gates are in [docs/development/agent-workflow.md](docs/
 - Close a session through one named delegated writer. Commit with a pathspec and push only on Matt's go.
 - Dual adversarial reviews name Claude Opus 5.5 and the independent Codex reviewer (GPT-6.3 Astra, High reasoning,
   Standard speed) explicitly. They never use a CLI default model or an advisor session, and they run on the design,
-  the change and every fix round with the same requirements and exact head, blind to each other in every round.
+  the change and every fix round with the same requirements and full base and head SHAs, blind to each other.

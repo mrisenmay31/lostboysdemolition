@@ -28,12 +28,13 @@ entry. Never rebuild state from memory.
 
 ## Who does what
 
-The advisor orchestrates. It chooses lanes, names models, dispatches agents, interprets reports, resolves
-disagreements and recommends releases to Matt. It never inspects the machine, edits files, runs commands, writes
-the log or performs a review. Every one of those goes to a named eligible agent. When the session itself runs on an
-eligible execution model, that session may do the inspection and writing directly. Every dispatch names its model.
-A separate reviewer instance that runs the same model as the advisor is a different role. It does not change the
-advisor's restrictions, and the advisor session never acts as that reviewer.
+The advisor chooses lanes, names and dispatches models, interprets reports and recommends releases to Matt.
+The advisor never inspects the machine, writes files, runs commands or reviews. Claude Fable 5.2 is advisor-only
+in all sessions and roles. The same applies to GPT-6.3 Astra except for a separate, fresh, isolated, read-only
+GPT-6.3 Astra High reasoning, Standard speed independent Codex reviewer. This is the only exception, including
+for parent, child, retry, emergency and fallback roles. GPT-6.3 Astra never edits any file, including documentation,
+logs or memory, and never implements, executes, verifies or takes operational action. Name an eligible model for
+every dispatch. An eligible execution session may do the execution work directly within its authority.
 
 ## Session start
 
@@ -149,19 +150,25 @@ Use these words exactly so a claim always says where the work sits.
 
 ### Release evidence and rollback checklist
 
-Complete this before Matt's release go. After the go, a delegated executor performs the release.
+**Before requesting Matt's release go**, collect the following:
 
-- [ ] Exact commit or range to release, as full SHAs
-- [ ] Task reviews and the whole-branch review passed, with report paths
-- [ ] Dual reviews passed when the change touches any of the seven categories, with both verdicts
-- [ ] Fresh independent verification on the exact commit, with command, counts and result
-- [ ] Every approval needed, with who gave it and when
-- [ ] Migration or function changes listed, with the readback to run afterward (for the functions that carry the
-      `--no-verify-jwt` invariant, the deploy section of `CLAUDE.md` applies)
-- [ ] Rollback path written down before release (previous commit or function version, reverse migration or restore
-      step, who runs it) and any step that cannot be reversed called out
-- [ ] Post-release check named, such as the route, query or log that proves the change is live
-- [ ] Release outcome recorded in current-state and the log with the location words above
+- [ ] Reviewed commit or range identified by full SHAs. If the release commit will be created later, identify the
+      reviewed artifact or range and document how the executor will match the release to it.
+- [ ] Task and whole-branch reviews passed, with stable reply references or a named non-reviewer's disposition table.
+- [ ] Both required verdicts recorded for work in a dual-review category.
+- [ ] Fresh verification by a named independent verifier on the reviewed commit, with command, counts and result.
+- [ ] Approvals applicable through this stage, with who gave them, when and their scope.
+- [ ] Migration or function changes listed, with applicable production readbacks planned. For functions that carry
+      the `--no-verify-jwt` invariant, follow the deploy instructions in `CLAUDE.md`.
+- [ ] Rollback path, owner, previous commit or function version, reverse migration or restore step as applicable,
+      and any irreversible steps.
+- [ ] Planned post-release check, such as the route, query or log that can prove the change is live.
+
+**After Matt's release go**, a named authorized executor matches the release to the reviewed revision or artifact,
+performs the authorized release, and collects applicable production readbacks and post-release observations within
+the scope authorized. A mismatch or material change returns to the applicable gates. An approval applies only
+within its stated scope. A named writer records the actual release identity, results, any checks still pending,
+and rollback status in current-state and the log using the location vocabulary above.
 
 ## Review gates
 
@@ -174,7 +181,7 @@ Reviews scale with risk. Do not stack process beyond what follows.
 | Implementation task | Independent spec-compliance and quality review per task |
 | Whole branch | A fresh review of the full range before release |
 | Any of the seven dual-review categories | Two independent adversarial reviews on the design before build, on the resulting change and on every fix round |
-| Release | Fresh independent verification, then Matt's go |
+| Release | Pre-release checklist, including fresh independent verification, then Matt's go |
 
 ### The seven dual-review categories
 
@@ -191,18 +198,20 @@ access and permissions.
   Claude Fable 5.2 never reviews. GPT-6.2 Astra no longer serves as the named Codex reviewer.
 - **No implicit fallback.** When either named reviewer is unavailable, say so, propose an eligible alternative and
   wait for Matt's decision.
-- **Identical inputs.** Both reviewers get the same requirements and the same exact revision or range as full SHAs.
-- **Verify before reading.** Each reviewer runs `git rev-parse HEAD` in its checkout and confirms it equals the SHA in
-  the brief before reading any file. A mismatch stops the review.
-- **Isolation.** A named agent prepares a detached, read-only checkout for each reviewer. Reviewers edit nothing, commit
-  nothing and have no production access and no secrets. They do not see each other's work or the author's reasoning,
-  and that blindness holds through re-review. The Codex reviewer inspects only the supplied artifacts and the local
-  read-only repository evidence at the stated head, and it receives nothing from the advisor's conversation.
-- **Reviewer limits.** Neither reviewer implements, writes or modifies files, runs operational commands, applies
-  fixes, runs tests or migrations, takes on verification duties, merges, releases or deploys. Read-only inspection
-  such as `git rev-parse HEAD` is allowed.
-- **Output.** Each reviewer returns a compact report with a verdict and findings in the format below. The report
-  comes back in the reviewer's reply and no reviewer writes it to disk.
+- **Identical inputs.** Both reviewers receive the same requirements and full base and head commit SHAs.
+  Resolve and confirm both identities before reading. A mismatch stops the review.
+- **Immutable Git objects for docs-only reviews.** Fresh isolated reviewers may use the supplied brief and
+  verified objects at the pinned base and head, without a checkout. Allow only local read-only inspection
+  needed to resolve or read those objects. Leave mutable worktree files outside the review.
+- **Detached checkouts where needed.** A named eligible agent prepares a separate read-only detached checkout
+  for each reviewer. Confirm its head with `git rev-parse HEAD` and confirm the specified base before reading.
+- **Isolation.** Reviewers receive only the brief and pinned local evidence. Keep secrets, production, live
+  access, peer reports and discussions, and advisor or author reasoning outside reviewer inputs. An expressly
+  authorized named eligible executor separate from the reviewers handles any necessary live checks.
+- **Reviewer limits.** Neither reviewer implements, writes or modifies files, runs operational commands,
+  applies fixes, runs tests or migrations, takes verification duties, merges, releases or deploys.
+- **Output.** Each reviewer returns a verdict and findings in its reply only. A named non-reviewer can record
+  stable references to those replies or the independent disposition table as review evidence.
 
 ### Findings, severity and verdicts
 
@@ -243,9 +252,10 @@ regression cases it exercised.
 
 ### Fresh verification and release eligibility
 
-An agent independent of the implementer (default GPT-6.2 Sol, alternate Claude Sonnet 5.5) runs the relevant suite on
-the exact commit and records the command, counts and result. GPT-6.3 Astra takes no verification duties. The change is release-eligible when every gate above has
-passed, the evidence checklist is complete and each required approval is in hand. Matt gives the final go.
+A named agent independent of the implementer (default GPT-6.2 Sol, alternate Claude Sonnet 5.5) runs the relevant
+suite on the exact reviewed commit and records the command, counts and result. Request Matt's release decision
+when the pre-release checklist is complete. Matt's go authorizes only the release actions within its scope.
+The post-release steps follow that decision.
 
 ## Templates
 
@@ -296,8 +306,11 @@ of each item with the vocabulary above.
 
 - **Reviewer model** — named, with reasoning level and speed for the Codex reviewer (GPT-6.3 Astra, High, Standard)
 - **Requirements** — the same text given to the other reviewer
-- **Exact revision or range** — full SHAs, plus the instruction to verify `git rev-parse HEAD` first
-- **Mode** — read-only, findings only in the reply, no file or report writes, no operational commands, no production, no secrets, no sibling reports
+- **Pinned inputs** — identical full base and head SHAs with instructions to resolve and confirm both
+- **Review mode** — verified immutable Git objects for docs only, or a separate exact detached checkout for work
+  requiring one
+- **Boundaries** — supplied brief and pinned local evidence only, with no file writes, operational commands,
+  live access, secrets, peer reports or peer discussions
 - **Invariants and areas of concern** — listed
 - **Output** — verdict, findings with id, severity, `file:line`, confidence and actionable example
 

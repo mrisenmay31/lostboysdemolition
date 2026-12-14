@@ -23,10 +23,13 @@ Checklist
    reviewer instance runs the same model, and Claude Fable 5.2 never reviews. GPT-6.2 Astra no longer serves as the
    Codex reviewer. GPT-6.3 Astra takes no implementation or verification work. When either named reviewer is
    unavailable, say so and wait for Matt's decision, with no implicit fallback.
-4. Give both reviewers identical requirements and the exact SHA range or head. Each verifies `git rev-parse HEAD`
-   before reading. Reviewers are read-only, blind to each other in every round, with no production access or secrets.
-   They return findings only in their reply. They write no files or reports to disk and run no operational commands,
-   fixes, tests, migrations, merges, releases or deploys.
+4. Give both reviewers identical requirements and full base and head commit SHAs. Confirm both before reading.
+   Fresh isolated docs-only reviewers may read only the supplied brief and verified immutable Git objects, using
+   local read-only inspection to resolve and read them. Work requiring a checkout uses separate exact detached
+   checkouts, with each head confirmed by `git rev-parse HEAD`. Keep mutable worktree files out of object-only
+   reviews and keep peer reports, discussions, secrets and live access out of every review. Reviewers return a
+   verdict and findings in their replies only. A named non-reviewer records stable reply references or the
+   independent disposition table. Reviewers write no files and take no operational actions.
 5. Findings carry id, severity, `file:line`, confidence and an actionable example. Verdicts are APPROVE, APPROVE WITH
    NITS or BLOCK.
 6. A named agent that is neither reviewer nor author, and never an advisor, dispositions each finding as accepted,

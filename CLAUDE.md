@@ -56,11 +56,10 @@ tracking, and Stripe native invoice reminders — which are preserved verbatim i
 from OPS_ROADMAP.md" section of `BUILD_PLAN.md`, along with a ClockShark-vs-in-house-clock-in
 conflict that was never explicitly resolved. Read it there, not from the archived roadmap.
 
-**Model assignment and advisor policy (Matt, 2026-12-14).** GPT-6.3 Astra and Claude Fable 5.2 are
-advisor-only in an advisor session and never touch files, commands, reviews or releases there. One narrow
-exception applies. A separate, fresh, read-only GPT-6.3 Astra reviewer at High reasoning and Standard speed may
-be dispatched by name for independent review only. Fable 5.2 has no exception. The full rules live under
-Standing Instructions below.
+**Model assignment and advisor policy (Matt, 2026-12-14).** Claude Fable 5.2 is advisor-only.
+GPT-6.3 Astra may advise or serve as the separately dispatched, fresh, read-only High reasoning,
+Standard speed independent Codex reviewer. Both restrictions apply across all sessions and roles.
+See Standing Instructions for the full rules.
 
 ---
 
@@ -231,18 +230,17 @@ This is the authoritative model policy for every provider and every session. It 
 "orchestrator advises and reviews, Sonnet implements, Opus reviews" execution model. The quality,
 concurrency, permission and release gates elsewhere in this file all still apply.
 
-**Advisors.** In an advisor session GPT-6.3 Astra and Claude Fable 5.2 are strictly advisor-only. The
-restriction holds in every role, including as a parent, a child, a retry, an emergency and a fallback. One
-primary advisor serves at a time. GPT-6.3 Astra is the default for strategy and orchestration. Fable 5.2 is
-the default for architecture and business advice and for a consequential second opinion. Either may fill
-either advisory role. The only exception is the independent Codex reviewer defined below, which is a separate
-instance and never an advisor session. Fable 5.2 has no exception.
+**Advisors.** Claude Fable 5.2 is advisor-only in every session and role, including parent, child,
+retry, emergency and fallback. GPT-6.3 Astra has the same boundary across all sessions and roles, with
+only the separate independent Codex reviewer exception below. One primary advisor serves at a time.
+GPT-6.3 Astra is the default for strategy and orchestration. Fable 5.2 is the default for architecture,
+business advice and a consequential second opinion. Either may fill either advisory role.
 
 An advisor may discuss, design, plan and set acceptance criteria. It may reason about dependencies and
 risks, select and dispatch named agents, interpret agent reports, resolve disagreements and recommend
 releases to Matt.
 
-An advisor never writes or edits code or project files. It never runs commands, tests, fixes
+An advisor never writes or edits any file, including documentation, logs or memory. It never runs commands, tests, fixes
 (even small ones), migrations, deployments or production actions, and it never performs an
 adversarial review or acts as a reviewer. Every execution task and file edit goes to an explicitly
 named eligible agent. That includes documentation, bookkeeping and verification.
@@ -252,18 +250,19 @@ rule. A separate, fresh, isolated GPT-6.3 Astra instance may serve as the indepe
 following conditions all apply.
 - The dispatch names GPT-6.3 Astra, High reasoning and Standard speed. Standard is the default speed tier and
   excludes Fast and priority modes. A dispatch that leaves any of the three unnamed is invalid.
-- The reviewer is read-only. It inspects the exact artifacts supplied and local read-only repository evidence at
-  the stated head, in isolation, and returns findings only. It returns them in its reply and writes no report to
-  disk. Read-only inspection such as `git rev-parse HEAD` is allowed.
+- The reviewer reads only the supplied brief and pinned local artifacts. Docs-only reviews may use verified,
+  immutable Git objects at identical full base and head SHAs. Use separate exact detached checkouts for work
+  that needs one. The [agent workflow](docs/development/agent-workflow.md#running-a-dual-review) defines both modes.
+  The reviewer returns a verdict and findings in its reply only.
 - The reviewer never implements, edits or writes files, runs operational commands, applies fixes, runs tests or
   migrations, performs verification duties, merges, releases or deploys. It holds no secrets and has no
   production or live access.
 - The advisor session never reviews and never executes, and it never reviews its own work or designs. A reviewer
   instance of the same model is a different role from the advisor session. It receives the supplied
   requirements and artifacts and nothing from the advisor's conversation or reasoning.
-- GPT-6.3 Astra takes no implementation work and no independent verification. The exception covers review only
-  and never extends to a retry, an emergency or a fallback role. Claude Fable 5.2 stays advisor-only in every
-  role.
+- GPT-6.3 Astra is ineligible across all sessions for writing or editing any file, including documentation,
+  logs or memory, and for all implementation, execution, verification and operational actions. A retry,
+  emergency or fallback cannot widen this scope. Claude Fable 5.2 has no review exception.
 - This reviewer replaces GPT-6.2 Astra as the named independent Codex reviewer. Claude Opus 5.5 stays the primary
   adversarial reviewer.
 
@@ -290,14 +289,16 @@ of the implementer it checks.
 isolated file ownership once shared interfaces exist. Use TDD where it applies and show evidence
 before calling anything complete. Every implementation task gets an independent spec-compliance and
 quality review, and the whole branch gets a fresh review at the end. Fixes go back to the implementer
-and are re-reviewed. Verification is a separate step. After the applicable approvals, a delegated
-executor performs the release.
+and are re-reviewed. Verification is separate. Use the [pre-release checklist](docs/development/agent-workflow.md#release-evidence-and-rollback-checklist)
+before asking Matt to release. After his go, a named authorized executor releases and collects the planned
+readbacks and observations. A writer records the actual results and rollback status.
 
 **Two independent adversarial reviews.** These areas require two reviews, one by Claude Opus 5.5 and
 one by the independent Codex reviewer (GPT-6.3 Astra, High reasoning, Standard speed, separate and
 read-only). Both reviews cover the design before build, the resulting change and every fix round. Both
-reviewers receive the same requirements and the same exact head, and they work blind to one another's
-conclusions in every round. There is no implicit fallback. When either named reviewer is unavailable, the
+reviewers receive the same requirements and full base and head SHAs, and they work blind to one another's
+conclusions in every round. A named non-reviewer records stable reply references or the independent disposition
+table. Reviewers write no files. There is no implicit fallback. When either named reviewer is unavailable, the
 advisor says so, proposes an eligible alternative and waits for Matt's decision. No advisor session performs
 either review.
 - Financial calculations and forecasts
@@ -340,10 +341,9 @@ work is a defect in the plan, not a safe choice. What made this work in practice
   directory's tests (`deno test supabase/functions/<fn>/`), because a sibling's transient broken
   state produces phantom failures that agents then "helpfully" try to fix. A delegated verifier runs
   the full suite once, at the end, as the real gate.
-- **Reviews parallelize with unrelated implementation.** An adversarial review reads logic and
-  queries the live DB read-only; it does not need a green test run. So a reviewer for function A can
-  run while an agent edits function B's tests — just tell the reviewer not to run the suite and not
-  to report findings about files it doesn't own.
+- **Reviews parallelize with unrelated implementation.** Reviewers receive only pinned local evidence
+  and the brief. They have no production, secrets or live access. Any necessary live check goes to an
+  expressly authorized named eligible executor who is separate from the reviewers.
 - **Fix rounds parallelize too.** Two independent review-fix rounds are two lanes, not a queue.
 - **Pathspec commits only in a shared worktree (2026-09-08).** A bare `git commit` swept a sibling lane's staged
   files into the wrong commit. Every agent commits with `git commit -m … -- <its paths>` (`git add` only for
