@@ -5,13 +5,42 @@
 
 ---
 
-## START HERE — read these first
+## Session procedures and current state (Matt, 2026-12-14)
+
+**These are instructed manual steps. No hook or script runs them.** The canonical procedures for session start,
+session close and review gates are in `docs/development/agent-workflow.md`. `AGENTS.md` points to the same page.
+
+| Need | Location |
+|---|---|
+| Start a session | `docs/development/agent-workflow.md` → Session start (Claude wrapper `.claude/skills/session-start/SKILL.md`) |
+| Close a session | `docs/development/agent-workflow.md` → Session close (Claude wrapper `.claude/skills/session-close/SKILL.md`) |
+| Review gates and dual adversarial review | `docs/development/agent-workflow.md` → Review gates (Claude wrapper `.claude/skills/adversarial-review/SKILL.md`) |
+| Current state (one compact summary, replaced in place) | `docs/work/current-state.md` |
+| Direction | `docs/2026-12-14-profitability-roadmap.md` |
+| Active plan | `BUILD_PLAN.md` → `## 30-day implementation plan` |
+| History | `BUILD_LOG.md` → Entries |
+
+**Startup order.** A named eligible agent inspects the machine read-only (the advisor only orchestrates). Then load the
+model rules in this file, `docs/work/current-state.md`, the December 14 roadmap, the active plan and the last three
+relevant `BUILD_LOG.md` entries. Search archives and the backlog by need. Report scope, gaps, owned and blocked items
+and the intended endpoint to Matt before acting. The skills are optional. Any agent can follow the workflow page
+directly.
+
+**Authority.** Matt's latest direction and the December 14 roadmap outrank every older document in this repo and any
+session memory. Dated status rows and "next" lines in the sections below record history. Where one names an
+immediate next step, such as 8b or regenerating the handoff, the current-state file and the active plan decide
+whether it still applies.
+
+## Background documents
+
+Read these by need once the startup steps above are done. They hold ground truth and history. The startup order is
+the one stated above.
 
 | File | What it is |
 |---|---|
-| `DISCOVERY_2026-07-31.md` | **READ FIRST. Business ground truth.** Real pricing formulas, and the financial analysis of Stripe, BILL, Gusto payroll, and GHL invoices. Supersedes the audit wherever they conflict. |
+| `DISCOVERY_2026-07-31.md` | **Business ground truth.** Real pricing formulas, and the financial analysis of Stripe, BILL, Gusto payroll, and GHL invoices. Supersedes the audit wherever they conflict. Read it before touching pricing or financial logic. |
 | `SYSTEM_AUDIT_2026-07-30.md` | **Systems ground truth.** Live state of Airtable, Supabase, and this repo. **§2 is materially wrong** — it describes `Jobs (old)`, not the live base. See discovery §8. |
-| `BUILD_PLAN.md` | **THE OFFICIAL PLAN**, amended 2026-07-31. Phase numbering is now **A–G + Track B**; the 0–9 sequence is retired. Amend it rather than starting a new plan doc. |
+| `BUILD_PLAN.md` | The plan document. Its `## 30-day implementation plan` section is the active plan as of 2026-12-14. The older sections keep their dates and the **A–G + Track B** phase structure, and the 0–9 sequence stays retired. Amend this file when plans change. Where an older section conflicts with the December 14 roadmap, the roadmap wins. |
 
 **Superseded docs now live in `docs/archive/`** (moved there 2026-08-14; see that directory's
 `README.md` for what each one was and what replaced it). Nothing was deleted, and filenames are
@@ -34,6 +63,10 @@ Standing Instructions below.
 ---
 
 ## Where the project actually stands (2026-07-30 / updated 2026-08-13 / checkpoint 2026-09-02)
+
+> **Historical record, last updated 2026-09-08.** The current endpoint, permissions and evidence are in
+> `docs/work/current-state.md`. Every "next" line below, including the 8b references, is history, and the
+> December 14 roadmap governs what comes next.
 
 **⚠️ 2026-09-02 ADOPTION CHECKPOINT (Session 16, docs-only) — read
 `docs/superpowers/plans/2026-09-02-adoption-checkpoint-assessment.md` before planning anything.**
@@ -347,13 +380,20 @@ Slack message; that was abandoned as unreliable and is typed by hand today.
 
 ```
 /
-├── DISCOVERY_2026-07-31.md      # BUSINESS GROUND TRUTH — read this FIRST
-├── BUILD_PLAN.md                # THE OFFICIAL PLAN (amended 2026-07-31) — read this
+├── AGENTS.md                    # Entry file for Codex and other providers — points here and to the workflow page
+├── DISCOVERY_2026-07-31.md      # BUSINESS GROUND TRUTH — read before pricing or financial work
+├── BUILD_PLAN.md                # Plan document — `## 30-day implementation plan` is the active plan (2026-12-14)
 ├── SYSTEM_AUDIT_2026-07-30.md   # SYSTEMS ground truth — §2 is wrong, see discovery §8
 ├── BUILD_LOG.md                 # Deploy + session history — append an entry every session
-├── NEXT_SESSION_PROMPT.md       # Ephemeral copy-paste handoff; regenerate each session
+├── NEXT_SESSION_PROMPT.md       # Stable pointer to the startup reading list — carries no running status
+├── .claude/skills/              # session-start, session-close, adversarial-review — thin wrappers (force-added, `.claude/` is otherwise ignored)
 ├── deno.json                    # Repo-root `deno task test` — runs the whole `_shared` suite; excludes web/
 ├── docs/
+│   ├── 2026-12-14-profitability-roadmap.md  # DIRECTION — authoritative over legacy documents and session memory
+│   ├── development/
+│   │   └── agent-workflow.md     # Canonical manual procedures — session start, session close, review gates
+│   ├── work/
+│   │   └── current-state.md      # The one current state, replaced in place each close
 │   ├── superpowers/
 │   │   └── plans/                # Implementation plans + frozen session ledgers
 │   └── archive/                  # SUPERSEDED docs — provenance only, do not plan from these
@@ -917,6 +957,10 @@ spend ~$572k; ~712 dump loads at a **$65 median actual cost** against a ~$388 ef
 ⚠️ **The 0–9 numbering below is RETIRED as of 2026-07-31**, along with `OPS_ROADMAP.md`'s 0–10.
 The canonical structure is now **A–G + Track B** in `BUILD_PLAN.md` → "Revised phases (2026-07-31)".
 
+> **The status rows in this table are dated history.** Each ends with a "Next =" pointer that was true on its date,
+> including the 8b status action. Current ordering comes from `docs/work/current-state.md` and the active plan
+> (`BUILD_PLAN.md` → `## 30-day implementation plan`). The December 14 roadmap outranks these rows.
+
 | Phase | Status |
 |---|---|
 | **A — The job record (keystone)** | 🟢 **Substantially complete 2026-08-13** — job record + GHL workflows + calendar/Slack live; BILL leg gated; night-before digest live. See `BUILD_LOG.md`. |
@@ -1036,6 +1080,13 @@ session starts with an incomplete picture.
 
 Keep it in the repo and commit it with the work it describes. That is the point: the log lives
 under version control alongside the code it documents, so the two cannot drift apart.
+
+**How the close runs (2026-12-14).** One named delegated writer consolidates the parallel lane reports, reconciles
+against the latest base, appends the log entry and replaces `docs/work/current-state.md` in place. The advisor
+writes neither. `NEXT_SESSION_PROMPT.md` stays a stable pointer and is no longer regenerated each session. The
+steps, the location vocabulary (Local, Committed, Pushed, Deployed, Verified live, Replay, Pending) and the release
+evidence and rollback checklist are in `docs/development/agent-workflow.md` → Session close. Project memory keeps
+durable facts only and never duplicates status.
 
 ### Pipeline Reference Base (Airtable) — partially retired
 
