@@ -75,8 +75,9 @@ change it and nothing forces the session to stop at it.
 
 ### 4. Approvals
 
-- **Reuse** an earlier explicit approval only when current-state records its scope and date and the intended work
-  sits inside that scope. Approval given in one context does not extend to another.
+- **Reuse** an earlier explicit approval by checking the dated instruction from Matt against the intended action,
+  scope and any limits. Record the date, scope and source in current-state. Standing authorization directly from
+  Matt applies within its terms and needs no repeat approval. A draft status or log entry does not grant permission.
 - **New builds** follow the Build Planning Rule in `CLAUDE.md`. Present the plan and wait for approval.
 - **Matt-only gates** are push, deploy, migrations, production data changes, each deletion (per item) and any write to
   an external service such as GHL, Slack, Stripe, Calendar, Gusto or Coast. Use the actual project permission gates
@@ -89,6 +90,11 @@ For each lane the start report names the last known good commit, what is staged 
 state (`git status`, worktree list, unapplied migration files) and the resume action. After an interruption, a named
 agent inspects each worktree read-only and reports the diff and status. Matt or the advisor then chooses to resume or
 discard. Discarding work needs Matt's approval.
+
+If current-state or the build log is dirty or staged, report the partial close and use the latest committed
+versions of both files as the recovery reference. Compare the working and staged diffs with that pair and
+reconcile the supported changes in place. Preserve pending edits and flag conflicts. Confirm any recorded approval
+against Matt's actual dated direction before relying on it.
 
 ## While the session runs
 
@@ -122,8 +128,9 @@ A close records what happened and what comes next so a fresh session resumes wit
 7. **Keep memory light.** Save a durable fact to project memory only when it will matter later and no repo file
    already records it. Memory never repeats status, which lives in current-state and the log.
 8. **Leave `NEXT_SESSION_PROMPT.md` alone** unless a path it names moved. It is a stable pointer.
-9. **Commit locally with a pathspec** on the owned files. Pushing needs Matt's go. Say in the report that nothing was
-   pushed when that is the case.
+9. **Commit locally with a pathspec** on the owned files. When both current-state and the build log change,
+   commit them together in one scoped commit. Pushing needs Matt's go. Say in the report that nothing was pushed
+   when that is the case.
 10. **Report to Matt** using the location vocabulary below, the resume action and the next endpoint.
 
 ### Location vocabulary
@@ -224,11 +231,12 @@ and a recommendation. The advisor interprets the table and recommends. It does n
 
 ### Fix re-review
 
-Accepted findings go back to the implementer. The re-review is scoped to the fix range plus the areas it touches. The
-re-reviewer is independent of the author and of earlier peer reports. It receives the requirements, the new range and
-the closure condition for each finding, and it does not receive the other reviewer's report or the author's rationale.
-Fixes in any of the seven dual-review categories get both named reviewers again, each as a fresh isolated instance on
-the same requirements and the same exact head, blind to the other reviewer in every round.
+Accepted findings go back to the implementer. A fresh reviewer checks the fix range and the areas it affects
+independently of the author. For dual-review categories, both named reviewers get the same requirements and
+full fix range with exact base and head SHAs, each in a fresh isolated instance. If context is needed,
+each receives only its own prior findings and closure conditions. Keep peer conclusions, the combined
+disposition and author rationale outside the review briefs. Both reviewers must return APPROVE or APPROVE
+WITH NITS before the fix round closes.
 The re-reviewer states the assumptions and invariants the fix changes and checks them, for example the golden-321
 pricing gate, the rule that no quoted price moves and the no-pricing-to-crew-channels rule. It also names the
 regression cases it exercised.

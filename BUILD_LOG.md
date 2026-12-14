@@ -51,6 +51,8 @@ Matt approved formalizing session start, close and reviews, and updating the imp
 [Agent workflow](docs/development/agent-workflow.md) and its skill wrappers carry the procedures.
 [Current state](docs/work/current-state.md) holds the replaceable recovery record, and the
 [active plan](BUILD_PLAN.md#30-day-implementation-plan) records the five proposed pilot windows and gates.
+The workflow covers interrupted closes, approval evidence and blind dual fix reviews. The plan
+requires authorization before live checks and preserves provisional warnings when a firm forecast is paused.
 
 Matt also approved a narrow exception to Session 24's model policy. Only a separate, fresh, read-only
 GPT-6.3 Astra High instance at Standard speed replaces GPT-6.2 Astra for independent Codex reviews.

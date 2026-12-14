@@ -19,4 +19,5 @@ Checklist
    backlog by need.
 3. Send Matt the start report from the workflow page. Include scope, gaps, owned and blocked items, intended endpoint,
    named models per lane, approvals needed and a recovery plan.
-4. Reuse an earlier approval only when current-state records its scope. New builds wait for plan approval.
+4. Check Matt's dated direction and scope before reusing an earlier approval. Follow the workflow for
+   standing authorization and interrupted state or log updates. New builds wait for plan approval.

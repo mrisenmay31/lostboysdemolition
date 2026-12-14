@@ -122,11 +122,17 @@ loss); no retry/backoff exists, so treat bulk imports with care.
 
 ## Direction — decisions Matt has made
 
+**December 14 pilot.** Use Coast for expenses, Gusto for time and payroll, Google Calendar for the
+crew schedule, and GHL for invoicing through Stripe. Record checks separately. Use the
+[30-day implementation plan](BUILD_PLAN.md#30-day-implementation-plan) for the current sequence.
+Compare app and Airtable real-estimate adoption counts during authorized pilot kickoff. Mark the
+comparison pending if live access or evidence is unavailable. The older BILL and direct Stripe
+designs below are historical for this pilot.
+
 - **Supabase Postgres becomes the source of truth.** Dane and Jackson work in GHL, not Airtable.
   All data they need should be reachable from a GHL opportunity or job record.
-- **Direct Stripe invoicing**, with the invoice link surfaced in GHL. (Today they invoice
-  through GHL's payment system, while the deployed `airtable-job-completed` creates invoices
-  directly in Stripe — those were two different flows.)
+- **Historical direct Stripe design.** The earlier plan surfaced a direct Stripe invoice link
+  in GHL. The legacy `airtable-job-completed` path created invoices directly in Stripe.
 - **Fillout may be replaced**, provided the replacement is mobile-friendly.
 - **GHL needs edit capability** for scope changes, change orders, and pricing.
 - **An internal estimate is always created**, even when no formal proposal is sent. This is
@@ -140,8 +146,8 @@ loss); no retry/backoff exists, so treat bulk imports with care.
   minting stays live until v2 Task 4 ships, then is flag-disabled permanently. **Two-way Google
   Calendar sync** is a requirement (full channel lifecycle specified). **Scoped Supabase Auth
   returns** for foremen + Dane's financial routes via an isolated `workforce_profiles` boundary
-  (BL-7 resolved by v2 Task 0B); the estimator picker stays for estimates. **Direct Stripe +
-  Synder→QBO reaffirmed** — GHL never becomes invoice authority. **Phase D decided** (D1/D2
+  (BL-7 resolved by v2 Task 0B); the estimator picker stays for estimates. The **historical billing
+  design** reaffirmed direct Stripe and Synder→QBO. **Phase D decided** (D1/D2
   split — see Open decisions row 3).
 - **2026-08-25 — the Job Dashboard is the web app's HOME surface** (see `BUILD_PLAN.md` →
   2026-08-25 amendment): estimates become a section within the dashboard app, per the reviewed
@@ -188,12 +194,12 @@ each one still applies to the currently deployed functions.
   (`ghl-job-webhook` and `crew-night-before` already use them); only the notification logic inside
   `airtable-job-scheduled` itself remains a placeholder.
 
-## Resolved blockers (stalled since May, closed 2026-07-30)
+## Historical integration findings (2026-07-30)
 
 - **Gusto has no public project-tracking read API.** Confirmed. It *does* publish
   `POST /v1/companies/{company_uuid}/time_tracking/time_sheets` for pushing classified hours in
   for payroll. → We own time capture and push to Gusto, rather than reading from it.
-- **BILL Spend & Expense v3 API is fully capable**: `POST /v3/spend/custom-fields` (selector
+- **Historical BILL Spend & Expense v3 research** documented `POST /v3/spend/custom-fields` (selector
   with `allowCustomValues: true`), `PUT /v3/spend/transactions/{id}/custom-fields`, and webhook
   subscriptions. → Job codes can be created automatically at scheduling time, which removes the
   manual-project friction on the expense side.
@@ -375,7 +381,10 @@ pricing accuracy.
 
 ## Tech Stack
 
-### Target (per `BUILD_PLAN.md`)
+### Historical target and stack inventory
+
+The table and inventory below describe the earlier rebuild design. For the pilot stack and source
+checks, use the [30-day implementation plan](BUILD_PLAN.md#30-day-implementation-plan).
 
 | System | Role |
 |---|---|
@@ -391,7 +400,7 @@ pricing accuracy.
 **Being retired:** Airtable (post-migration), Fillout, Zapier, the 11 Airtable automations, and
 edge functions `receive-airtable-webhook` / `push-to-airtable`.
 
-### Current (live until replaced)
+### Historical inventory before the December pilot
 
 Airtable (9 tables), GHL, Supabase Edge Functions, Fillout, Gusto, BILL/Divvy, Stripe, Slack,
 Google Calendar, **Grasshopper** (public business number, voice + SMS, ~6 months, routes to
@@ -726,8 +735,8 @@ until the `phase_a_audit_write_fixups` migration dropped that constraint, becaus
 
 The three empty tables were provisioned ahead of use: `labor_actuals` for per-job labor hours,
 `expense_actuals` for per-job card expenses, `invoice_reminders` for invoice follow-ups. Note that
-the rebuild sources labor from our own clock-in (pushed *to* Gusto) and expenses from BILL Spend &
-Expense — not from the Gusto/Divvy reads these tables were originally shaped for.
+the historical rebuild design sourced labor from an app clock-in and expenses from BILL Spend &
+Expense. The December pilot uses Gusto time and Coast expenses with manual checks.
 
 **⚠️ `jobs` is not trigger-free.** `trigger_push_to_airtable_on_archive` is **live and enabled** on
 the table and calls `notify_airtable_on_archive()`, which POSTs to the dormant, latently-buggy
@@ -862,7 +871,7 @@ why this surfaced within minutes of the first real attempt.
 
 `BILL_API_TOKEN` — **absent in every environment, by design.** No BILL credentials exist yet;
 `ghl-job-webhook`'s BILL job-code leg is gated on this variable and no-ops cleanly while it's
-unset. Supply it to turn the leg on (Phase A) or wait for Phase C.
+unset. This is a legacy integration setting. The December pilot uses Coast.
 
 ---
 
@@ -981,8 +990,8 @@ spend ~$572k; ~712 dump loads at a **$65 median actual cost** against a ~$388 ef
 
 ## Phase Roadmap
 
-⚠️ **The 0–9 numbering below is RETIRED as of 2026-07-31**, along with `OPS_ROADMAP.md`'s 0–10.
-The canonical structure is now **A–G + Track B** in `BUILD_PLAN.md` → "Revised phases (2026-07-31)".
+The 0–9 sequence, `OPS_ROADMAP.md`'s 0–10 sequence, and A–G + Track B are historical.
+Use the [30-day implementation plan](BUILD_PLAN.md#30-day-implementation-plan) for current phases.
 
 > **The status rows in this table are dated history.** Each ends with a "Next =" pointer that was true on its date,
 > including the 8b status action. Current ordering comes from `docs/work/current-state.md` and the active plan
@@ -1109,9 +1118,9 @@ Keep it in the repo and commit it with the work it describes. That is the point:
 under version control alongside the code it documents, so the two cannot drift apart.
 
 **How the close runs (2026-12-14).** One named delegated writer consolidates the parallel lane reports, reconciles
-against the latest base, appends the log entry and replaces `docs/work/current-state.md` in place. The advisor
-writes neither. `NEXT_SESSION_PROMPT.md` stays a stable pointer and is no longer regenerated each session. The
-steps, the location vocabulary (Local, Committed, Pushed, Deployed, Verified live, Replay, Pending) and the release
+against the latest base, appends the log entry and replaces `docs/work/current-state.md` in place. When both
+change, the writer commits them together. The advisor writes neither. `NEXT_SESSION_PROMPT.md` stays a stable
+pointer. The steps, location vocabulary (Local, Committed, Pushed, Deployed, Verified live, Replay, Pending) and release
 evidence and rollback checklist are in `docs/development/agent-workflow.md` → Session close. Project memory keeps
 durable facts only and never duplicates status.
 

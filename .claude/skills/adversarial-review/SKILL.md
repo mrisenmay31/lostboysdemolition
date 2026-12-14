@@ -33,4 +33,5 @@ Checklist
    rejected or deferred, with evidence and reason. Every deferral needs an owner and a revisit date or trigger, and a
    deferred Major finding needs Matt's approval. Unresolved material decisions go to Matt.
 7. Re-review fixes with reviewers independent of the author and of earlier reports. Dual-category fixes get both named
-   reviewers again. Finish with fresh independent verification and a release eligibility check.
+   reviewers again with identical requirements and fix ranges. Follow Fix re-review on the workflow page for
+   private findings and verdicts. Finish with fresh independent verification and a release eligibility check.
