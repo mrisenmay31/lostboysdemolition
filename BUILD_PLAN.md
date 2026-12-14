@@ -39,7 +39,8 @@ Jackson for the accepted bid and estimating, and foremen and workers for coding 
 All dates and owners are proposed. At kickoff Matt confirms the pilot job and crew, who can read and
 write each type of data, the paid-time coding policy, where signed approvals and receipts live, which
 probes and live actions are authorized, and whether the proposed thresholds and dates fit crew
-availability.
+availability. Local repo reads and replays can prepare the checks. Every live read or write waits for
+Matt's authorization within its scope.
 
 1. **Access before real costs.** Inventory reads and writes on financial pages, the picker actions, bid
    economics and GHL pushes, including direct server-action calls. The default-off `OWNER_AUTH_ENABLED`
@@ -48,21 +49,26 @@ availability.
    sensitive reads and writes, and authorized users can complete the pilot. Check that crew Calendar and
    Slack carry only approved operational details. Keep real financial data in an approved restricted
    manual record until access passes.
-2. **Verify and schedule.** Inspect GHL test estimate 1431, the existing opportunity, push state and any
-   document ID before a retry. When authorized, finish the pending document check on the same
-   opportunity, verify itemized prices, value, crew-safe notes and revision behavior, and record the
-   result. In parallel, Jackson compares one real app bid with Fillout. Confirm the accepted version and
-   schedule once through the [app scheduling
+2. **Verify and schedule.** Use local history to prepare the estimate 1431 checklist. Obtain Matt's
+   authorization before any live read, including inspecting estimate 1431, its GHL opportunity, push
+   state and any document ID. Gain approval for a retry before writing. Finish the pending document
+   check on the same opportunity, verify itemized prices, value, crew-safe notes and revision
+   behavior, and record the result. In parallel, Jackson compares one real app bid with Fillout.
+   At the authorized pilot kickoff, refresh the app-versus-Airtable real-estimate adoption counts and
+   compare the deltas with the September baseline in `git show 97e7bfd:NEXT_SESSION_PROMPT.md`.
+   Keep the live comparison pending if access is unavailable. Confirm the accepted version and
+   schedule once when authorized through the [app scheduling
    RPC](supabase/migrations/20260819170000_schedule_estimate_rpc.sql). A retry must recover the same
-   `JOB-XXXX`, budget and external links without duplicating jobs, calendar events or documents. Hold a
-   retry for any ambiguous external write, then match the external IDs before proceeding.
+   `JOB-XXXX`, budget and external links without duplicating jobs, calendar events or documents.
+   Hold a retry for any ambiguous external write, then match the external IDs before proceeding.
 3. **Record the first work date.** Dane confirms the dated worker roster, shifts, planned hours and job
    number. Matt and Dane agree when travel, loading, shop, maintenance and training count toward a job
    and how other paid time is coded. Workers select the job at clock-in or a job change. Keep time at
    job level across scopes and record off days explicitly. Start the company Obsidian vault with
    estimating guidance, procedures and job lessons keyed to `JOB-XXXX`.
-4. **Test handoffs alongside the manual record.** Each source owner checks the first available live
-   record against the following checklist and tracks later corrections as pending until observed.
+4. **Test handoffs alongside the manual record.** With Matt's authorization, each source owner checks
+   the first available live record against the following checklist. Record local or replay evidence
+   separately and keep unobserved live checks and corrections pending.
 
 | Source | Proof to gather | Manual fallback |
 | --- | --- | --- |
@@ -71,10 +77,10 @@ availability.
 | Calendar · Dane | Trace the app-linked event and its current finish. Change the active job's finish during the authorized test and confirm staffing and workdays while preserving original dates. | Record the dated change and source event ID. Dane confirms the remaining shifts. |
 | GHL, Stripe and checks · Matt | Match a GHL invoice, a partial Stripe payment and a later refund or credit when available. Trace a check by its receipt or deposit reference. | Match provider IDs and check records in a restricted register before posting entries. |
 
-**Acceptance evidence.** Access results, estimate 1431 outcome, one accepted estimate with its
-comparable Fillout bid, one permanent job number and frozen baseline, checked roster and first coded
-shifts, retry outcome and a source-by-source fallback. Start the 30 days of live use at the first real
-entry.
+**Acceptance evidence.** Access results, estimate 1431 outcome, app-versus-Airtable adoption counts,
+one accepted estimate with its comparable Fillout bid, one permanent job number and frozen baseline,
+checked roster and first coded shifts, retry outcome and a source-by-source fallback. Start the 30 days
+of live use at the first real entry.
 
 ### Phase 2 · Dec 19–23, 2026 · Release the daily view
 
@@ -89,8 +95,10 @@ entry.
 2. Apply the readiness checklist below on each workday. Calculate expected finishing hours from
    confirmed hours plus each remaining worker's planned shift hours. Show hours for the day, cumulative
    hours and original and approved budget use. Warn as soon as a credible projection exceeds approved
-   hours. The staged 8b seven-day freshness thresholds and freshness based on recent edit timestamps are
-   superseded by dated roster coverage. The [engine's unused-budget
+   hours. Missing prior shifts pause a firm projection. If confirmed hours and known nonoverlapping
+   future planned shifts already exceed the budget, show a provisional overrun warning and identify
+   all gaps. Leave missing hours unknown and keep the forecast stop in effect. Dated roster coverage
+   supersedes the staged 8b seven-day freshness thresholds and freshness based on recent edits. The [engine's unused-budget
    fallback](web/src/lib/profitability/calculateJobHealth.ts) and staged 8b's automatic terminal
    forecast-equals-actuals rule are superseded. Unknown remaining work stays unknown. Field completion
    ends future-shift projections and keeps unresolved costs and billing visible.
@@ -115,7 +123,7 @@ each gap. Status applies to the affected figure or action.
 | --- | --- | --- |
 | Stop | Unverified financial access, ambiguous job identity, or duplicate risk on scheduling or import. | Block sensitive entry or the affected write. Use an approved restricted record, confirm access or resolve IDs and document the retry result. |
 | Stop | A worked shift has missing hours, a rostered shift is unexplained or partial, or remaining work is unknown. | Withhold a firm forecast. Show the last complete work date and the gap. Confirm the dated roster and shifts with the foreman. A blank stays unknown. A Tuesday edit cannot clear missing Wednesday hours. |
-| Warn | Projected hours exceed the approved budget, a schedule extension changes remaining work, an addition awaits approval, or a source is provisional, late or unmatched. | Show the expected effect and source date. Dane confirms planned shifts and Matt checks approvals or matches the source. Show obligations and incomplete inputs through reconciliation. |
+| Warn | Firm projected hours exceed the approved budget, or confirmed hours plus known nonoverlapping future shifts already exceed it with gaps outstanding. A schedule extension changes remaining work, an addition awaits approval, or a source is provisional, late or unmatched. | Show the expected effect and source date. Label an overrun with gaps as provisional, list the missing inputs and keep the firm forecast stopped. Dane confirms planned shifts and Matt checks approvals or matches the source. Show obligations and incomplete inputs through reconciliation. |
 | Clear | Expected shifts have checked hours or a documented off-day outcome, source entries are matched or traced to a checked fallback, approvals are on file, and the forecast basis is explicit. | Save the dated result and evidence. Corrections return to the worked date with a source reference and audit trail. |
 
 ### Phase 3 · Dec 24, 2026–Jan 3, 2027 · Reconcile and close
@@ -182,6 +190,22 @@ the following proposed evidence:
 
 ### Implementation dependencies and regression evidence
 
+The sensitive builds below require two independent design reviews before coding, two independent
+reviews of the resulting changes, and independent fix re-review. Follow [the model
+policy](CLAUDE.md#standing-instructions) and [agent workflow](docs/development/agent-workflow.md).
+
+| Phase | Sensitive work |
+| --- | --- |
+| 1 · Baseline | Authentication and financial permissions, labor and payroll attribution, and any change to scheduling identity or its database constraints. |
+| 2 · Daily view | Budget revisions and approval permissions, Calendar handler and database changes, labor forecasts and daily history integrity. |
+| 3 · Reconcile | Payroll and labor correction, invoice and payment reconciliation, and changes to financial calculations or ledger integrity. |
+| 4 · Expand | Selected import and its deduplication and correction path, any financial reporting or allocation calculations, and AI access and permissions. |
+| 5 · Evaluate | Any proposed automated estimating formula change, with reviews of the design and implementation before it reaches future bids. |
+
+Dates are targets. Wait for the applicable reviews and approvals before coding or releasing each
+change. While a gate is pending, use the approved restricted manual register for provisional figures.
+Hold publication of affected totals and keep agent access disabled until approved.
+
 - **Baseline.** Access and permissions implementation owns auth policies and sensitive entry points. In
   parallel Jackson owns the bid and GHL test checklist, Dane owns roster and Calendar evidence, and Matt
   owns the restricted financial register and source checks. Real financial entry in the app waits for
@@ -200,12 +224,15 @@ the following proposed evidence:
 - **Observed local simulations only.** Convert these observations into regression checks. With 88 hours
   worked against 96 approved and 16 planned remaining, finishing hours must be 104 and warn of the
   eight-hour overrun. The current simulation reported `on_track`. A Tuesday edit must leave the missing
-  Wednesday shift visible and its firm projection paused. With 88 worked against 96 approved after field
-  completion, future labor must be zero. The current simulation adds $320 at $40 per hour. A $1,000
+  Wednesday shift visible and its firm projection paused. With 88 worked against 96 approved after
+  field completion, future labor must be zero. The current simulation adds $320 at $40 per hour. A $1,000
   invoice paid in full with a linked $100 credit and $100 refund currently reports $800. Preserve the
   source trail and assert separate $900 net billed and $900 net collected when the credit reduces
   billing and the refund returns the same $100 to the customer. These simulations establish neither live
   source behavior nor adoption.
+- **Provisional warning acceptance case.** With 88 confirmed against 96 approved, an unresolved
+  prior shift and 16 known nonoverlapping future hours, show a provisional overrun of at least
+  eight hours. List the missing shift and keep the firm forecast paused.
 
 ---
 

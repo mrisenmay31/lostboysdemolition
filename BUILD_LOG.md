@@ -45,29 +45,37 @@ Supabase project for all functions: `eiqqqwajmcpcwhvxxnhx`.
 
 ## Entries
 
-### 2026-12-14 — Session 25 · Process formalization, current-state record and memory pointer refresh (docs only)
+### 2026-12-14 — Session 25 · Session procedures, pilot plan and review policy amendment (docs only)
 
-Matt approved formalizing the session-start and session-close procedure and the adversarial review procedure, and updating the plan before Phase 1. The process is in `docs/development/agent-workflow.md`, and the agent skills it names live in `.claude/skills/`. A parallel lane in this same pass owns those files along with `CLAUDE.md`, `AGENTS.md`, `NEXT_SESSION_PROMPT.md` and `BUILD_PLAN.md`, so this entry points to them and does not restate them. The pilot plan is `BUILD_PLAN.md#30-day-implementation-plan`.
+Matt approved formalizing session start, close and reviews, and updating the implementation plan before Phase 1.
+[Agent workflow](docs/development/agent-workflow.md) and its skill wrappers carry the procedures.
+[Current state](docs/work/current-state.md) holds the replaceable recovery record, and the
+[active plan](BUILD_PLAN.md#30-day-implementation-plan) records the five proposed pilot windows and gates.
 
-**Prior local read-only assessment (not re-run here).** Baseline `97e7bfd` on `main` was clean at review and holds the Session 24 model policy, which is committed locally. Web tests passed 1204, and Deno tests passed 411 including pricing cases. Typecheck ran after Next typegen. Eight database suites did not run, because the local server, pgTAP and the pre-existing schema were unavailable. There is no live or browser proof. Scratch-only scenarios, none run against live data, gave these results:
+Matt also approved a narrow exception to Session 24's model policy. Only a separate, fresh, read-only
+GPT-6.3 Astra High instance at Standard speed replaces GPT-6.2 Astra for independent Codex reviews.
+Claude Opus 5.5 remains paired for sensitive reviews. Advisors still perform no reviews or execution.
+GPT-6.3 Astra has no execution, editing, fixing, verification or implementation role. Claude Fable 5.2
+remains advisor-only. The authoritative wording lives under Standing Instructions in [CLAUDE.md](CLAUDE.md#standing-instructions).
+Private project memory pointers were aligned with repo policy and the recovery documents.
 
-- A 104-hour forecast against a 96-hour approved budget showed `on_track`.
-- An old edit allowed a missing Wednesday to look complete.
-- An early finish at 88 of 96 hours added $320 of future labor.
-- A paid $1,000 invoice with a $100 credit and a cash refund counted as $800, where $900 was billed and $900 was collected.
+Local checkpoints on `main` were `fb83233` for the plan, `860e08f` for procedures and their skill
+wrappers, and `cdd5fb943cb80820a5f4fa0be16114e122b12112` for current state. At the last checkpoint
+the tree was clean and cached parity was 4 ahead and 0 behind local `origin/main`, with no fetch.
+The prior code assessment at `97e7bfd` recorded web 1204/1204, Deno 411/411 and typecheck after Next
+typegen. Eight database suites were unavailable. The four scratch-only findings are documented in the
+[regression checks](BUILD_PLAN.md#implementation-dependencies-and-regression-evidence). No tests were
+rerun. Fresh combined documentation reviews were pending when this entry was written. Session 25
+made no application changes or live-account checks, migrations, deployments or pushes.
 
-**Changes in this session.** Documentation only.
+**September carryover.** See Session 20 below and the permanent September handoff in
+`git show 97e7bfd:NEXT_SESSION_PROMPT.md`. The 1431 smoke, banner decision and per-item cleanup
+approvals remain open. Parked follow-ups include the three `toE164Phone` edge tests (011-prefixed
+international, 11 digits without a leading 1, and a misplaced plus), failed GHL prefill retry,
+the unmounted draft-route push, and the remaining check and UI notes listed there.
 
-- Added `docs/work/current-state.md` with one `STATE` section, replaced in place at each close. It records the baseline, live, replay and pending status, the stop point, Matt's open decisions, proposed owners and allowed account checks.
-- Pointed two private Claude project memory notes at the repo model policy and `NEXT_SESSION_PROMPT.md`. Memory sits outside this repo and has no commit.
-
-**Stop point.** No application code, migration, deployment, push, live-account read or write, browser check or deletion happened in this session. Phase 1 has not started, and this entry does not authorize it. The next step needs Matt's explicit go.
-
-**Carried open items.** The September estimate 1431 checks, the cleanup items and the parked minors stay listed in the Session 20 entry below and in the `97e7bfd` handoff. Those pointers remain valid after `NEXT_SESSION_PROMPT.md` becomes a static pointer.
-
-**Checks.** Read-back of both repo files, `git diff --check`, and a pathspec-only commit of the two repo paths on `main`. Not pushed.
-
-**Next session.** Start from `NEXT_SESSION_PROMPT.md` and `docs/work/current-state.md`. Do not start Phase 1 without Matt's go.
+**Resume.** Phase 1 remains pending. Start from [current state](docs/work/current-state.md) and present
+the scoped kickoff and named model assignments to Matt for explicit approval.
 
 ### 2026-12-14 — Session 24 · Model assignment and advisor policy (docs only)
 
