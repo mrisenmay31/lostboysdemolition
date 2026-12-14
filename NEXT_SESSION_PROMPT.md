@@ -1,8 +1,14 @@
 # Lost Boys Demolition handoff
 
-## Profitability planning · December 11, 2026
+## Profitability planning · December 14, 2026
 
-Start with the [second brain and profitability blueprint](docs/2026-12-08-second-brain-profitability-blueprint.md) and the Session 21 entry in [the build log](BUILD_LOG.md). Matt also has a [Google Docs copy](https://docs.google.com/document/d/1w9zL8K87SM-C6rRPvqi7jLucwTFshypIC1RlkXXhm_w/edit).
+Start with the [30-day roadmap](docs/2026-12-14-profitability-roadmap.md) or [Google Doc](https://docs.google.com/document/d/19cbwwIBwebFqzSDMa21LvvKAzJsFTBtO8sZo6swuYUU/edit?usp=drivesdk). Matt confirmed the current workflow and chose a hybrid rollout. Test the integrations alongside one manually checked real job. Include both daily budget use and an early warning based on remaining scheduled work in the first release.
+
+At kickoff, verify financial access, choose the pilot job, agree how travel and loading time are coded, and test job-number availability and pre-payroll hours. Confirm access to change approvals and the first crew roster. Treat dates, owners and success thresholds as proposals. The January 12 review should distinguish live results from replays and pending events.
+
+### Background and open decisions
+
+The [second brain and profitability blueprint](docs/2026-12-08-second-brain-profitability-blueprint.md) and Session 21 in [the build log](BUILD_LOG.md) describe the original design. Matt also has a [Google Docs copy](https://docs.google.com/document/d/1w9zL8K87SM-C6rRPvqi7jLucwTFshypIC1RlkXXhm_w/edit).
 
 For the next planning discussion, pick up with Matt on how to define profitability at each level and which actions agents may take. The blueprint records the agreed workflow and the Gusto, Coast, billing, and Calendar checks still needed before automating it.
 

@@ -45,6 +45,12 @@ Supabase project for all functions: `eiqqqwajmcpcwhvxxnhx`.
 
 ## Entries
 
+### 2026-12-14 — Session 23 · 30-day profitability roadmap
+
+Matt chose a hybrid rollout for daily job profitability, better estimating and the company second brain. Run one real job manually while testing integrations in parallel. The first release should show daily budget use and projected finish together. Start Obsidian early, introduce an AI brief once the records are reliable and access is approved, and evaluate GBrain only if retrieval warrants it. [Master roadmap](docs/2026-12-14-profitability-roadmap.md) · [Google Doc](https://docs.google.com/document/d/19cbwwIBwebFqzSDMa21LvvKAzJsFTBtO8sZo6swuYUU/edit?usp=drivesdk)
+
+The roadmap proposes December 14 through January 12 and assigns responsibilities and acceptance tests for discussion. The review identified missing-shift detection, approved budget revisions, in-progress Calendar changes and financial access as early dependencies. This entry records planning. Live verification, app changes and the first pilot job are pending.
+
 ### 2026-12-11 — Session 22 · Agent feedback and GBrain review
 
 Reviewed how Kenshi Arasaki’s team records the reason behind a correction and retrieves it on later tasks. For Lost Boys, a documented correction could improve the next daily job brief, while a field lesson could improve the next bid. For example, an agent that attributes an entire overrun to estimating should check for approved added work before drawing that conclusion. [Interview](https://www.youtube.com/watch?v=oYPrhYiPaMY&t=291s)
