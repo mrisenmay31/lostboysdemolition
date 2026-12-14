@@ -15,13 +15,22 @@ Checklist
    sensitive designs get the full gates.
 2. The seven dual categories are financial calculations and forecasts, payroll and labor attribution, invoice and
    payment reconciliation, migrations and data integrity, authentication and financial permissions, automated
-   estimating formulas, and AI agent access and permissions. Review the design before build and the resulting change.
-3. Name Claude Opus 5.5 and GPT-6.2 Astra in the briefs. Do not use a CLI default model or an advisor model.
-4. Give both reviewers identical requirements and the exact SHA range. Each verifies `git rev-parse HEAD` before
-   reading. Reviewers are read-only, blind to each other through re-review, with no production access or secrets.
+   estimating formulas, and AI agent access and permissions. Review the design before build, the resulting change and
+   every fix round with both reviewers.
+3. Name Claude Opus 5.5 and the independent Codex reviewer in the briefs. The Codex reviewer is a separate, fresh,
+   isolated GPT-6.3 Astra instance named with High reasoning and Standard speed (the default tier, which excludes Fast
+   and priority modes). Do not use a CLI default model. The advisor session never reviews or executes, even when a
+   reviewer instance runs the same model, and Claude Fable 5.2 never reviews. GPT-6.2 Astra no longer serves as the
+   Codex reviewer. GPT-6.3 Astra takes no implementation or verification work. When either named reviewer is
+   unavailable, say so and wait for Matt's decision, with no implicit fallback.
+4. Give both reviewers identical requirements and the exact SHA range or head. Each verifies `git rev-parse HEAD`
+   before reading. Reviewers are read-only, blind to each other in every round, with no production access or secrets.
+   They return findings only in their reply. They write no files or reports to disk and run no operational commands,
+   fixes, tests, migrations, merges, releases or deploys.
 5. Findings carry id, severity, `file:line`, confidence and an actionable example. Verdicts are APPROVE, APPROVE WITH
    NITS or BLOCK.
-6. A named agent that is neither reviewer nor author dispositions each finding as accepted, rejected or deferred with
-   evidence, reason, owner and revisit. Unresolved material decisions go to Matt.
-7. Re-review fixes with a reviewer independent of the author and of earlier reports. Finish with fresh independent
-   verification and a release eligibility check.
+6. A named agent that is neither reviewer nor author, and never an advisor, dispositions each finding as accepted,
+   rejected or deferred, with evidence and reason. Every deferral needs an owner and a revisit date or trigger, and a
+   deferred Major finding needs Matt's approval. Unresolved material decisions go to Matt.
+7. Re-review fixes with reviewers independent of the author and of earlier reports. Dual-category fixes get both named
+   reviewers again. Finish with fresh independent verification and a release eligibility check.

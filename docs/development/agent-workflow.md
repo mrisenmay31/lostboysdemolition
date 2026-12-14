@@ -8,14 +8,14 @@
 
 ## Authority and where things live
 
-The model rules in `CLAUDE.md` ("Model assignment and advisor policy") are authoritative for every session. This
+The model rules in `CLAUDE.md` ([Model assignment and advisor policy](../../CLAUDE.md#model-assignment-and-advisor-policy-matt-2026-12-14)) are authoritative for every session. This
 page adds procedure and never loosens a rule there. When documents disagree, the order is Matt's latest direction,
 then the [December 14 roadmap](../2026-12-14-profitability-roadmap.md), then the active plan in `BUILD_PLAN.md`,
 then older documents. Project memory is a pointer to verify against these files and never a source of status.
 
 | Need | Location |
 |---|---|
-| Model rules, advisor boundary, dual-review categories | `CLAUDE.md` → Standing Instructions → Model assignment and advisor policy |
+| Model rules, advisor boundary, independent Codex reviewer, dual-review categories | `CLAUDE.md` → Standing Instructions → Model assignment and advisor policy |
 | Current state (one compact summary, replaced in place) | `docs/work/current-state.md` |
 | Direction | `docs/2026-12-14-profitability-roadmap.md` |
 | Active plan | `BUILD_PLAN.md` → `## 30-day implementation plan` |
@@ -32,6 +32,8 @@ The advisor orchestrates. It chooses lanes, names models, dispatches agents, int
 disagreements and recommends releases to Matt. It never inspects the machine, edits files, runs commands, writes
 the log or performs a review. Every one of those goes to a named eligible agent. When the session itself runs on an
 eligible execution model, that session may do the inspection and writing directly. Every dispatch names its model.
+A separate reviewer instance that runs the same model as the advisor is a different role. It does not change the
+advisor's restrictions, and the advisor session never acts as that reviewer.
 
 ## Session start
 
@@ -164,7 +166,7 @@ Reviews scale with risk. Do not stack process beyond what follows.
 | Policy, permission or sensitive design documents | The full gates below |
 | Implementation task | Independent spec-compliance and quality review per task |
 | Whole branch | A fresh review of the full range before release |
-| Any of the seven dual-review categories | Two independent adversarial reviews, once on the design before build and again on the resulting change |
+| Any of the seven dual-review categories | Two independent adversarial reviews on the design before build, on the resulting change and on every fix round |
 | Release | Fresh independent verification, then Matt's go |
 
 ### The seven dual-review categories
@@ -175,15 +177,25 @@ access and permissions.
 
 ### Running a dual review
 
-- **Models.** Claude Opus 5.5 and GPT-6.2 Astra, each named in its brief. Never rely on a CLI default model, and never
-  use GPT-6.3 Astra or Claude Fable 5.2, which are advisors. GPT-6.2 Astra is a separate model from GPT-6.3 Astra.
+- **Models.** Claude Opus 5.5 and the independent Codex reviewer, each named in its brief. The Codex reviewer is a
+  separate, fresh, isolated GPT-6.3 Astra instance named with High reasoning and Standard speed. Standard is the
+  default speed tier and excludes Fast and priority modes. A brief that leaves the model, the reasoning level or the
+  speed unnamed is invalid. Never rely on a CLI default model. The advisor session never acts as a reviewer, and
+  Claude Fable 5.2 never reviews. GPT-6.2 Astra no longer serves as the named Codex reviewer.
+- **No implicit fallback.** When either named reviewer is unavailable, say so, propose an eligible alternative and
+  wait for Matt's decision.
 - **Identical inputs.** Both reviewers get the same requirements and the same exact revision or range as full SHAs.
 - **Verify before reading.** Each reviewer runs `git rev-parse HEAD` in its checkout and confirms it equals the SHA in
   the brief before reading any file. A mismatch stops the review.
 - **Isolation.** A named agent prepares a detached, read-only checkout for each reviewer. Reviewers edit nothing, commit
   nothing and have no production access and no secrets. They do not see each other's work or the author's reasoning,
-  and that blindness holds through re-review.
-- **Output.** Each reviewer returns a compact report with a verdict and findings in the format below.
+  and that blindness holds through re-review. The Codex reviewer inspects only the supplied artifacts and the local
+  read-only repository evidence at the stated head, and it receives nothing from the advisor's conversation.
+- **Reviewer limits.** Neither reviewer implements, writes or modifies files, runs operational commands, applies
+  fixes, runs tests or migrations, takes on verification duties, merges, releases or deploys. Read-only inspection
+  such as `git rev-parse HEAD` is allowed.
+- **Output.** Each reviewer returns a compact report with a verdict and findings in the format below. The report
+  comes back in the reviewer's reply and no reviewer writes it to disk.
 
 ### Findings, severity and verdicts
 
@@ -215,6 +227,8 @@ and a recommendation. The advisor interprets the table and recommends. It does n
 Accepted findings go back to the implementer. The re-review is scoped to the fix range plus the areas it touches. The
 re-reviewer is independent of the author and of earlier peer reports. It receives the requirements, the new range and
 the closure condition for each finding, and it does not receive the other reviewer's report or the author's rationale.
+Fixes in any of the seven dual-review categories get both named reviewers again, each as a fresh isolated instance on
+the same requirements and the same exact head, blind to the other reviewer in every round.
 The re-reviewer states the assumptions and invariants the fix changes and checks them, for example the golden-321
 pricing gate, the rule that no quoted price moves and the no-pricing-to-crew-channels rule. It also names the
 regression cases it exercised.
@@ -222,7 +236,7 @@ regression cases it exercised.
 ### Fresh verification and release eligibility
 
 An agent independent of the implementer (default GPT-6.2 Sol, alternate Claude Sonnet 5.5) runs the relevant suite on
-the exact commit and records the command, counts and result. The change is release-eligible when every gate above has
+the exact commit and records the command, counts and result. GPT-6.3 Astra takes no verification duties. The change is release-eligible when every gate above has
 passed, the evidence checklist is complete and each required approval is in hand. Matt gives the final go.
 
 ## Templates
@@ -272,10 +286,10 @@ of each item with the vocabulary above.
 
 ### Review brief
 
-- **Reviewer model** — named
+- **Reviewer model** — named, with reasoning level and speed for the Codex reviewer (GPT-6.3 Astra, High, Standard)
 - **Requirements** — the same text given to the other reviewer
 - **Exact revision or range** — full SHAs, plus the instruction to verify `git rev-parse HEAD` first
-- **Mode** — read-only, no production, no secrets, no sibling reports
+- **Mode** — read-only, findings only in the reply, no file or report writes, no operational commands, no production, no secrets, no sibling reports
 - **Invariants and areas of concern** — listed
 - **Output** — verdict, findings with id, severity, `file:line`, confidence and actionable example
 

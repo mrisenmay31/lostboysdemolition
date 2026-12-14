@@ -57,7 +57,9 @@ from OPS_ROADMAP.md" section of `BUILD_PLAN.md`, along with a ClockShark-vs-in-h
 conflict that was never explicitly resolved. Read it there, not from the archived roadmap.
 
 **Model assignment and advisor policy (Matt, 2026-12-14).** GPT-6.3 Astra and Claude Fable 5.2 are
-advisor-only and never touch files, commands, reviews or releases. The full rules live under
+advisor-only in an advisor session and never touch files, commands, reviews or releases there. One narrow
+exception applies. A separate, fresh, read-only GPT-6.3 Astra reviewer at High reasoning and Standard speed may
+be dispatched by name for independent review only. Fable 5.2 has no exception. The full rules live under
 Standing Instructions below.
 
 ---
@@ -223,11 +225,12 @@ This is the authoritative model policy for every provider and every session. It 
 "orchestrator advises and reviews, Sonnet implements, Opus reviews" execution model. The quality,
 concurrency, permission and release gates elsewhere in this file all still apply.
 
-**Advisors.** GPT-6.3 Astra and Claude Fable 5.2 are strictly advisor-only. The restriction holds in
-every role, including as a parent, a child, a retry, an emergency and a fallback. One primary advisor
-serves at a time. GPT-6.3 Astra is the default for strategy and orchestration. Fable 5.2 is the
-default for architecture and business advice and for a consequential second opinion. Either may fill
-either advisory role.
+**Advisors.** In an advisor session GPT-6.3 Astra and Claude Fable 5.2 are strictly advisor-only. The
+restriction holds in every role, including as a parent, a child, a retry, an emergency and a fallback. One
+primary advisor serves at a time. GPT-6.3 Astra is the default for strategy and orchestration. Fable 5.2 is
+the default for architecture and business advice and for a consequential second opinion. Either may fill
+either advisory role. The only exception is the independent Codex reviewer defined below, which is a separate
+instance and never an advisor session. Fable 5.2 has no exception.
 
 An advisor may discuss, design, plan and set acceptance criteria. It may reason about dependencies and
 risks, select and dispatch named agents, interpret agent reports, resolve disagreements and recommend
@@ -235,8 +238,28 @@ releases to Matt.
 
 An advisor never writes or edits code or project files. It never runs commands, tests, fixes
 (even small ones), migrations, deployments or production actions, and it never performs an
-adversarial review. Every execution task and file edit goes to an explicitly named eligible agent.
-That includes documentation, bookkeeping and verification.
+adversarial review or acts as a reviewer. Every execution task and file edit goes to an explicitly
+named eligible agent. That includes documentation, bookkeeping and verification.
+
+**Independent Codex reviewer (Matt, 2026-12-14).** Matt approved one narrow exception to the advisor-only
+rule. A separate, fresh, isolated GPT-6.3 Astra instance may serve as the independent Codex reviewer. The
+following conditions all apply.
+- The dispatch names GPT-6.3 Astra, High reasoning and Standard speed. Standard is the default speed tier and
+  excludes Fast and priority modes. A dispatch that leaves any of the three unnamed is invalid.
+- The reviewer is read-only. It inspects the exact artifacts supplied and local read-only repository evidence at
+  the stated head, in isolation, and returns findings only. It returns them in its reply and writes no report to
+  disk. Read-only inspection such as `git rev-parse HEAD` is allowed.
+- The reviewer never implements, edits or writes files, runs operational commands, applies fixes, runs tests or
+  migrations, performs verification duties, merges, releases or deploys. It holds no secrets and has no
+  production or live access.
+- The advisor session never reviews and never executes, and it never reviews its own work or designs. A reviewer
+  instance of the same model is a different role from the advisor session. It receives the supplied
+  requirements and artifacts and nothing from the advisor's conversation or reasoning.
+- GPT-6.3 Astra takes no implementation work and no independent verification. The exception covers review only
+  and never extends to a retry, an emergency or a fallback role. Claude Fable 5.2 stays advisor-only in every
+  role.
+- This reviewer replaces GPT-6.2 Astra as the named independent Codex reviewer. Claude Opus 5.5 stays the primary
+  adversarial reviewer.
 
 **Dispatch.** Every dispatch names its model. No model is inherited or substituted silently. Each
 phase begins with a recommendation to Matt covering the models, the assignments, the rationale and the
@@ -250,11 +273,11 @@ are hard rules.
 |---|---|---|
 | General and frontend implementation | Claude Sonnet 5.5 | GPT-6.2 Sol |
 | Complex backend implementation | GPT-6.2 Sol | Claude Sonnet 5.5 |
-| Adversarial review | Claude Opus 5.5 | GPT-6.2 Astra |
+| Adversarial review | Claude Opus 5.5 | GPT-6.3 Astra, High reasoning, Standard speed, as the separate read-only independent Codex reviewer |
 | Independent verification | GPT-6.2 Sol | Claude Sonnet 5.5 |
 | Mechanical tasks and documentation | Claude Haiku 5.5 | Claude Sonnet 5.5 |
 
-GPT-6.2 Astra is a separate model from the restricted GPT-6.3 Astra. A verifier must be independent
+GPT-6.2 Astra no longer serves as the named independent Codex reviewer. A verifier must be independent
 of the implementer it checks.
 
 **Working method.** Give each agent a fresh, focused brief. Run independent tasks concurrently with
@@ -265,8 +288,12 @@ and are re-reviewed. Verification is a separate step. After the applicable appro
 executor performs the release.
 
 **Two independent adversarial reviews.** These areas require two reviews, one by Claude Opus 5.5 and
-one by GPT-6.2 Astra. Both reviewers receive the same requirements and the same implementation and
-work blind to one another's conclusions. No advisor performs either review.
+one by the independent Codex reviewer (GPT-6.3 Astra, High reasoning, Standard speed, separate and
+read-only). Both reviews cover the design before build, the resulting change and every fix round. Both
+reviewers receive the same requirements and the same exact head, and they work blind to one another's
+conclusions in every round. There is no implicit fallback. When either named reviewer is unavailable, the
+advisor says so, proposes an eligible alternative and waits for Matt's decision. No advisor session performs
+either review.
 - Financial calculations and forecasts
 - Payroll and labor attribution
 - Invoice and payment reconciliation
