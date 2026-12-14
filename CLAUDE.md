@@ -27,6 +27,10 @@ tracking, and Stripe native invoice reminders — which are preserved verbatim i
 from OPS_ROADMAP.md" section of `BUILD_PLAN.md`, along with a ClockShark-vs-in-house-clock-in
 conflict that was never explicitly resolved. Read it there, not from the archived roadmap.
 
+**Model assignment and advisor policy (Matt, 2026-12-14).** GPT-6.3 Astra and Claude Fable 5.2 are
+advisor-only and never touch files, commands, reviews or releases. The full rules live under
+Standing Instructions below.
+
 ---
 
 ## Where the project actually stands (2026-07-30 / updated 2026-08-13 / checkpoint 2026-09-02)
@@ -180,6 +184,66 @@ nowhere in git and a fourth was a generation stale, so redeploying from the repo
 regressed live behavior. **Any function deployed to Supabase must be committed here in the same
 session.** Verify with `mcp__Supabase__list_edge_functions` before assuming the repo is current.
 
+### Model assignment and advisor policy (Matt, 2026-12-14)
+
+This is the authoritative model policy for every provider and every session. It replaces the earlier
+"orchestrator advises and reviews, Sonnet implements, Opus reviews" execution model. The quality,
+concurrency, permission and release gates elsewhere in this file all still apply.
+
+**Advisors.** GPT-6.3 Astra and Claude Fable 5.2 are strictly advisor-only. The restriction holds in
+every role, including as a parent, a child, a retry, an emergency and a fallback. One primary advisor
+serves at a time. GPT-6.3 Astra is the default for strategy and orchestration. Fable 5.2 is the
+default for architecture and business advice and for a consequential second opinion. Either may fill
+either advisory role.
+
+An advisor may discuss, design, plan and set acceptance criteria. It may reason about dependencies and
+risks, select and dispatch named agents, interpret agent reports, resolve disagreements and recommend
+releases to Matt.
+
+An advisor never writes or edits code or project files. It never runs commands, tests, fixes
+(even small ones), migrations, deployments or production actions, and it never performs an
+adversarial review. Every execution task and file edit goes to an explicitly named eligible agent.
+That includes documentation, bookkeeping and verification.
+
+**Dispatch.** Every dispatch names its model. No model is inherited or substituted silently. Each
+phase begins with a recommendation to Matt covering the models, the assignments, the rationale and the
+parallel work available. When a model is unavailable the advisor says so, proposes an eligible
+alternative and waits for Matt's decision.
+
+**Default assignments.** Treat these as defaults to evaluate each phase. The advisor prohibitions above
+are hard rules.
+
+| Work | Default | Alternate |
+|---|---|---|
+| General and frontend implementation | Claude Sonnet 5.5 | GPT-6.2 Sol |
+| Complex backend implementation | GPT-6.2 Sol | Claude Sonnet 5.5 |
+| Adversarial review | Claude Opus 5.5 | GPT-6.2 Astra |
+| Independent verification | GPT-6.2 Sol | Claude Sonnet 5.5 |
+| Mechanical tasks and documentation | Claude Haiku 5.5 | Claude Sonnet 5.5 |
+
+GPT-6.2 Astra is a separate model from the restricted GPT-6.3 Astra. A verifier must be independent
+of the implementer it checks.
+
+**Working method.** Give each agent a fresh, focused brief. Run independent tasks concurrently with
+isolated file ownership once shared interfaces exist. Use TDD where it applies and show evidence
+before calling anything complete. Every implementation task gets an independent spec-compliance and
+quality review, and the whole branch gets a fresh review at the end. Fixes go back to the implementer
+and are re-reviewed. Verification is a separate step. After the applicable approvals, a delegated
+executor performs the release.
+
+**Two independent adversarial reviews.** These areas require two reviews, one by Claude Opus 5.5 and
+one by GPT-6.2 Astra. Both reviewers receive the same requirements and the same implementation and
+work blind to one another's conclusions. No advisor performs either review.
+- Financial calculations and forecasts
+- Payroll and labor attribution
+- Invoice and payment reconciliation
+- Migrations and data integrity
+- Authentication and financial permissions
+- Changes to automated estimating formulas
+- AI agent access and permissions
+
+Add no process beyond this and do not widen what Matt asked for.
+
 ### Parallel agent execution — required, not just the default
 
 **Matt's directive (2026-08-17, strengthened 2026-08-18): code quality and integrity are priority
@@ -208,7 +272,7 @@ work is a defect in the plan, not a safe choice. What made this work in practice
   directory. Disjoint file sets make same-worktree concurrency safe.
 - **Scoped test runs while siblings are mid-flight.** Tell each agent to run only its own
   directory's tests (`deno test supabase/functions/<fn>/`), because a sibling's transient broken
-  state produces phantom failures that agents then "helpfully" try to fix. The orchestrator runs
+  state produces phantom failures that agents then "helpfully" try to fix. A delegated verifier runs
   the full suite once, at the end, as the real gate.
 - **Reviews parallelize with unrelated implementation.** An adversarial review reads logic and
   queries the live DB read-only; it does not need a green test run. So a reviewer for function A can
@@ -226,15 +290,16 @@ justifies serial dispatch):
 - Two agents would edit the same file. There is no safe version of this.
 - The second task only exists if the first one's findings say so.
 
-**Never parallelize away a quality gate.** Every build-sized task still gets its own adversarial
-Opus review before deploy, plus a final whole-branch review. Reviews caught a name-erasing GHL PUT,
+**Never parallelize away a quality gate.** Every build-sized task still gets its own independent
+adversarial review before deploy (reviewers per the Model assignment and advisor policy above), plus
+a final whole-branch review. Reviews caught a name-erasing GHL PUT,
 a `sync_log` insert that had been silently rejected for 3.5 months, a migration that would have
 flipped a lifelong no-op into a live write, and a divider glyph that contradicted the approved
 brief — none of which any test would have caught. Speed comes from running those reviews
 concurrently, never from skipping one.
 
-See also the build execution model: orchestrator advises and reviews, Sonnet implements, Opus
-reviews every task plus the whole branch.
+Model assignments follow the Model assignment and advisor policy above. The orchestrator role is
+advisory and every review goes to a named reviewer.
 
 ---
 

@@ -45,6 +45,14 @@ Supabase project for all functions: `eiqqqwajmcpcwhvxxnhx`.
 
 ## Entries
 
+### 2026-12-14 — Session 24 · Model assignment and advisor policy (docs only)
+
+Matt approved formalizing how models are assigned. The authoritative text is the new "Model assignment and advisor policy" subsection under Standing Instructions in `CLAUDE.md`. GPT-6.3 Astra and Claude Fable 5.2 are advisor-only in every role. All execution, file edits, reviews and releases go to explicitly named eligible agents, with default assignments, alternates and a two-review rule for financial, payroll, reconciliation, migration, authentication, estimating-formula and agent-permission work.
+
+The same pass reconciled the active directives that conflicted. `CLAUDE.md` no longer says the orchestrator runs the suite or that Sonnet implements and Opus reviews. `NEXT_SESSION_PROMPT.md` carries a short policy note at the top and its Session 20 execution-model bullet is marked superseded. A minimal root `AGENTS.md` points Codex sessions at the same policy and repeats the advisor boundary. Earlier entries keep their original wording as history.
+
+No code, configuration, production or live-account changes were made. The December 14 roadmap and Matt's direction remain authoritative, and this entry does not start Phase 1. The model-policy memory note under the Claude project memory directory still describes the old Sonnet and Opus model and needs a refresh by its owner.
+
 ### 2026-12-14 — Session 23 · 30-day profitability roadmap
 
 Matt chose a hybrid rollout for daily job profitability, better estimating and the company second brain. Run one real job manually while testing integrations in parallel. The first release should show daily budget use and projected finish together. Start Obsidian early, introduce an AI brief once the records are reliable and access is approved, and evaluate GBrain only if retrieval warrants it. [Master roadmap](docs/2026-12-14-profitability-roadmap.md) · [Google Doc](https://docs.google.com/document/d/19cbwwIBwebFqzSDMa21LvvKAzJsFTBtO8sZo6swuYUU/edit?usp=drivesdk)
