@@ -10,8 +10,8 @@ plan](../../BUILD_PLAN.md#30-day-implementation-plan). Matt's latest direction o
 
 **Release 1 (this plan): access only.** Restrict the app to Matt, Dane and Jackson. Enable only operations proven to be local database work whose actor
 can be persisted as the verified Auth user. Hard-stop everything else in code. No deployment has a switch that turns a held operation on. Release 1 ends
-after the G8-authorized local new estimate and Jackson's required comparable Fillout check (section 13). It includes no customer quote, presentation,
-acceptance, booking, job number, actuals or payroll.
+after the G8-authorized drafts and local new estimate for the single named bid and Jackson's required comparable Fillout check (section 13). It
+includes no customer quote, presentation, acceptance, booking, job number, actuals or payroll.
 
 **Later, separately gated (G9).** A separately designed, dual-reviewed and authorized later handoff: customer quote, presentation, acceptance, booking, job
 number, Calendar, Slack, GHL writes and stage moves, actuals and the payroll reconciliation. Each needs its own design, dual review and Matt's go (section 8).
@@ -38,8 +38,9 @@ exact environment or record and end condition, and it does not carry to another 
 - Matt, Dane and Jackson are equal. Each may see full financial detail including payroll dollars and margins, enter and correct actual costs and revenue,
   and sign off labor-to-payroll reconciliation. Any one of the three may sign off. Holding a right does not open a function: each right is exercised only
   through a function that section 6 or the register (section 7) has opened, and in release 1 none of the actuals or reconciliation functions is open.
-- Official workflow stays manual until a gate says otherwise. The first real record in the app is the G8 local new estimate. Real costs, revenue and payroll
-  enter nothing before the G9 handoff opens them.
+- Official workflow stays manual until a gate says otherwise. The first real records in the app are the G8 drafts (autosave included) and the one local
+  new estimate, all for the single bid G8 names. No real draft exists before G8. Real costs, revenue and payroll enter nothing before the G9 handoff opens
+  them.
 - Nothing decided or checked establishes who holds an Auth user or workforce profile. The identity inventory (G2) settles that first.
 
 | Authority | Who holds it in release 1 | Notes |
@@ -125,11 +126,24 @@ its write persists that UUID with `authenticated` assurance. Today several canno
 - **Schema (T2, applied at G4).** Nullable actor UUID columns referencing `auth.users`, plus an assurance column where none exists, on drafts (created,
   last saved, discarded and promoted by) and presentations (presented by). A SQL CHECK on each table requires a non-null UUID whenever assurance is
   `authenticated`, so no new row can claim it without one. Existing rows are untouched.
+- **Paired assurance for E2 and J4 (T2, applied at G4).** Two existing actor columns get an explicit, durable assurance column beside them:
+  `estimates.created_by` with proposed `created_by_assurance`, and `job_alerts.resolved_by` with proposed `resolved_by_assurance`. Each is nullable and
+  accepts only `authenticated`. Null marks a legacy row. A CHECK requires a non-null actor whenever assurance is `authenticated`, and on alerts also a
+  non-null `resolved_at`. Every existing row already satisfies it, so nothing is backfilled or rewritten. The legal null states stay legal: an estimate with
+  no `created_by`, the one legacy estimate with a real `created_by` and no assurance, an open alert, and an alert resolved with no actor by the existing
+  Calendar exception RPC. A guard trigger on each table refuses a new non-null actor or assurance unless the assurance is `authenticated` and the actor equals
+  the verified actor the T2 RPC set for its own transaction. So neither a caller-supplied `created_by` (today's create RPC reads one from its payload) nor a
+  direct table write from the app can claim either column. The estimate immutability trigger is extended by CREATE OR REPLACE from its latest definition
+  to watch `created_by_assurance` as well as `created_by`, keeping every existing watched column and leaving the four mutable columns mutable. On alerts the
+  guard also refuses any change to `resolved_at`, `resolved_by` or `resolved_by_assurance` once the row is resolved. No pricing column, formula or rate is
+  touched.
 - **RPCs (T2).** Every write the pilot may open runs through a service-role-only RPC that takes the actor UUID. EXECUTE stays revoked from `public`, `anon`
   and `authenticated`. Inside the transaction the RPC rejects a UUID that is not an active `owner` or `finance_staff` profile. This covers E1 save, autosave,
   discard and promotion, E2 create, and the lifecycle and alert writes when they later open (E7, J4). Presentation moves from a direct table write to an RPC.
-  The display name is still stored beside the UUID as the name at the time of writing.
-- **History.** Older rows keep their legacy values (`selected_identity`, a name, or null) and are labeled legacy, never backfilled or rewritten. A discarded
+  E2 create writes `created_by` and `created_by_assurance` from that verified UUID only, and refuses a payload that carries `created_by`. J4 writes
+  `resolved_by` and `resolved_by_assurance` the same way. The display name is still stored beside the UUID as the name at the time of writing.
+- **History.** Older rows keep their legacy values (`selected_identity`, a name, or null, and null assurance on estimates and alerts) and are labeled
+  legacy, never backfilled or rewritten. A discarded
   draft is soft-deleted and keeps its durable who-and-when record.
 - An action whose write cannot yet persist the verified UUID stays Held, whatever its row in section 6 says. This work adds attribution and predicates
   only. It changes no pricing input, formula, rate or financial calculation.
@@ -166,8 +180,8 @@ treated as possible until proven otherwise.
 | # | Operation | Effect | State | Condition |
 |---|---|---|---|---|
 | R1 | Read estimate and job list and detail pages, rates, scope library | Database reads | **Allowed** | No write on render. Job detail is **Held** until T5 removes the snapshot write from the render path. A page that calls an outside system at render is Held. |
-| E1 | Save, autosave and discard a draft | Local drafts table | **Allowed** once G4's attribution change persists the verified UUID (section 5), otherwise **Held** | The new-estimate form is available with its GHL prefill and search branches Held (E4). A draft carrying a GHL identity cannot be promoted, checked again at promotion inside the write. |
-| E2 | Create estimate, including draft promotion, with no GHL identity | Local rows and audit | **Allowed** once `created_by` is the verified UUID with `authenticated` assurance, otherwise **Held** | The server recomputes total, labor hours, labor dollars and the stored rate snapshot with the unmodified calculator and server-loaded rates. Markup is an input, accepted exactly as the existing validation allows (section 4), with no new rule. A non-null quoted price or override reason is refused, not ignored. Line prices are accepted only as a split of the server total, under the existing one-cent check, and never set or move the total. A draft payload is never trusted for price. |
+| E1 | Save, autosave and discard a draft | Local drafts table | **Allowed** in code once G4's attribution change persists the verified UUID (section 5), otherwise **Held**. Real use only under G8, for its single named bid, and otherwise held | The new-estimate form is available with its GHL prefill and search branches Held (E4). A draft carrying a GHL identity cannot be promoted, checked again at promotion inside the write. Before G8 nobody opens the form with real data, because autosave writes a draft. The app cannot tell one bid from another, so the G8 scope is enforced by the G8 authorization and checked by the G8 scope readback (section 13), not by a code switch. |
+| E2 | Create estimate, including draft promotion, with no GHL identity | Local rows and audit | **Allowed** in code once T2's RPC persists `created_by` as the verified UUID and `created_by_assurance` as `authenticated`, proven by pgTAP (section 11) and the catalog readback (section 12), otherwise **Held**. Real use only under G8: one estimate, for its single named bid | The server recomputes total, labor hours, labor dollars and the stored rate snapshot with the unmodified calculator and server-loaded rates. Markup is an input, accepted exactly as the existing validation allows (section 4), with no new rule. A non-null quoted price or override reason is refused, not ignored. Line prices are accepted only as a split of the server total, under the existing one-cent check, and never set or move the total. A draft payload is never trusted for price. |
 | E3 | Create estimate with a GHL identity (GHL-first) | Links to GHL, may move a stage | **Held** | G9 |
 | E4 | New-estimate GHL prefill and contact search | Reads live GHL data | **Held** | G9. The form works without them. |
 | E5 | Link, create contact or create opportunity | Writes GHL | **Held** | G9 |
@@ -179,7 +193,7 @@ treated as possible until proven otherwise.
 | J1 | Schedule job | Mints a job and budget, queues Calendar (main and crew), Slack and GHL | **Held** | G9 |
 | J2 | Cancel scheduled job | Queues Calendar deletion and GHL stage move | **Held** | G9 |
 | J3 | Resolve schedule exception, including dismiss | Can queue Calendar recreation or Slack | **Held** | G9 |
-| J4 | Resolve a job alert | Local for a category overrun alert, which sends no Slack. Today any alert by id, with no actor id | **Held** until proof is recorded, then **Allowed** for the local category overrun kind only. Calendar-watch, exception and every other alert stay **Held** | Opens only through T2's reviewed RPC, which resolves only an open alert whose fingerprint is a category overrun, checked inside the write, and sets `resolved_by` to the verified UUID. Absent that proof it stays Held. |
+| J4 | Resolve a job alert | Local for a category overrun alert, which sends no Slack. Today any alert by id, with no actor id | **Held** until proof is recorded, then **Allowed** for the local category overrun kind only. Calendar-watch, exception and every other alert stay **Held** | Opens only through T2's reviewed RPC, which resolves only an open alert whose fingerprint is a category overrun, checked inside the write, and sets `resolved_by` to the verified UUID and `resolved_by_assurance` to `authenticated`. Absent that proof it stays Held. |
 | J5 | Create or correct a cost entry | Reconciliation, and a closed job can queue a reconciliation Slack message. Attribution is a name only | **Held** | An open-job entry may open only through a reviewed change that persists the verified Auth id and proves no outside effect. A closed-job entry stays Held until G9. |
 | J6 | Create a revenue entry | Name-only attribution. No correction path | **Denied** | Opens only by a later reviewed type-preserving correction linked to the original, with reason, time and verified actor. Refunds and credits are not a substitute for correcting a payment record. |
 | J7 | Forecast override | Local append-only | **Denied** | Not needed for the pilot |
@@ -211,19 +225,31 @@ stage move, actuals) is gated on its own. Retry safety of the permanent job numb
 2. **Quote.** One quote goes to the customer through the single channel Matt approves later, before any presentation is recorded.
 3. **Presentation, then acceptance (E7, unlinked route).** Read back what was actually delivered and what the customer accepted. Total, version and scope
    must exactly match the frozen original. Any difference stops: no presentation or acceptance is recorded, nothing is repriced, and Matt decides.
-4. **Booking.** A separate booking grant, used once (J1). Read back, read-only: exactly one job, budget version 1 (person-hours, labor dollars, allowances
-   and rates), crew, dates and both Calendar event ids (main and crew).
-5. **Gusto project.** Only after that read back matches, a designated person creates the job's Gusto project by hand before any shift.
+4. **Booking.** A separate booking grant, used once (J1), issued only after exclusive scheduling responsibility is verified (below). Read back, read-only:
+   exactly one job, budget version 1 (person-hours, labor dollars, allowances and rates), crew, dates and both Calendar event ids (main and crew). The same
+   read back confirms each of these exactly: `jobs.original_estimate_id` and `job_budget_versions.source_estimate_id` for version 1 each equal the accepted
+   estimate's UUID, and `jobs.estimate_value` and budget version 1 `approved_revenue` each equal the accepted price recorded at acceptance. Any wrong or
+   missing value stops the handoff before step 5.
+5. **Gusto project.** Only after every check in that read back matches, a designated person creates the job's Gusto project by hand before any shift.
 6. **Worked shifts and actuals.** Crews clock to the project. Actuals go into the register (section 7) or a J5/J6 path that has opened.
 7. **Payroll reconciliation.** Once the payroll evidence exists, reconcile all paid hours and dollars for the period (section 7). Any one of the three signs
    off. A later correction reopens it.
 
 **No race with normal operations.** Dane books on his normal timeline whether or not the pilot is ready. A job booked by hand, or already booked, leaves the
-app scheduling trial for good and is never also scheduled in the app. The pilot never schedules a job twice and never delays a customer. G9 has no cutover
-moment that two paths could race: a bid enters the app's booking path only while it is unbooked, and the booking RPC refuses inside its write if a job
-already exists for that estimate family. A booking made by hand leaves no app record, so the booking grant also needs Dane's confirmation, at the moment
-of use, that the job is not booked by hand. If the customer's timeline needs a booking before the grant is used, Dane books by hand as usual, the grant is
-cancelled and the job leaves the trial.
+app scheduling trial for good and is never also scheduled in the app. The pilot never schedules a job twice, never delays or changes a customer's work and
+creates no new authority. The booking RPC refuses inside its write if a job already exists for that estimate family, but that covers app records only. A
+booking made by hand in Google Calendar or any other channel leaves no app record, and no app lock or check controls the Google Calendar UI. So neither the
+RPC, nor the booking grant, nor a confirmation at the moment of use prevents a race by itself. G9 needs its own separate design, dual review and Matt's go
+for exclusive scheduling responsibility, for this one bid only:
+- **Before the grant.** One identified booking owner holds clear, exclusive control of booking this job. Every manual scheduler and every competing booking
+  channel for it acknowledges that exclusivity, and the acknowledgement is recorded and verified before the grant issues. It covers the whole span from the
+  grant through asynchronous Calendar delivery, confirmation and any uncertain-result recovery. Nobody books this job by hand during that span.
+- **Where exclusivity cannot be held** without changing or delaying ordinary work, the job is excluded before any scheduling action. Dane books it by hand
+  as normal, any unused grant is cancelled and the job leaves the app trial for good. This is the only manual fallback, and it applies only before commit.
+- **After commit.** If an actual conflict appears or exclusivity is lost after the booking commits, stop all further effects and retries. Reconcile the
+  existing booking or bookings by read back with Matt. Delete nothing, duplicate nothing and create no Gusto project. No new manual booking or other
+  fallback runs until that read back establishes the authoritative state, and the customer's work goes ahead on the booking it confirms.
+- An expired, cancelled or consumed grant is never permission to book again.
 
 **Every grant.** Per action, actor, release, target system and immutable record and version. It binds the exact payload (by hash) and an expiry. It is
 consumed once, atomically on the server, in the same transaction as a durable claim. Claims and deduplication cover asynchronous work too. Grants can be
@@ -247,12 +273,17 @@ holds or which deployment reads it. Rollback is a described procedure with an ow
 
 **Required G9 tests.** A delivered quote or an accepted amount that differs from the frozen original (total, version or scope) stops with zero writes. A
 legacy estimate with a quote override is refused. An Option A estimate that gained a link is refused by the unlinked route, including when the link
-appears between the read and the write.
+appears between the read and the write. With each of the four step 4 values wrong in turn, and each missing in turn (a null `original_estimate_id` or
+`estimate_value`, or no budget version 1 row), the handoff stops before any Gusto project is created. A grant whose exclusivity acknowledgement is missing
+or unverified does not issue. A manual booking attempted during asynchronous Calendar delivery, and again during uncertain-result recovery, stops all
+further effects and retries and leads to a read back with Matt, with no deletion, no duplicate and no Gusto project. An expired grant presented to book
+again is refused.
 
 **Calendar and Slack.** Inventory who can read each audience (main Calendar, each crew Calendar, each crew Slack channel, ops Slack) before any effect. A
 serialized-payload test per audience proves crew-facing content carries no pricing or margin. Each Calendar target (main and crew) gets a stable external
 identity derived from the job, the grant and the target, recorded in a durable claim before the call. An uncertain result (timeout, lost reply, failed id
-write) marks the claim uncertain and stops. Recovery is a read back by that identity, and a retry follows only a new human decision. Tests inject success
+write) marks the claim uncertain and stops. Recovery is a read back by that identity, and a retry follows only a new human decision while exclusive
+scheduling responsibility still holds. Tests inject success
 with a failed id write, a lost reply, a retry and concurrent submits, and assert no duplicate event at either target.
 
 ## 9. Gates
@@ -265,11 +296,11 @@ No gate implies another.
 | **G1** | This plan accepted | Matt | Documents only |
 | **G2** | Read-only identity inventory | Matt approves. A named executor separate from implementers and reviewers (proposed Claude Sonnet 5.5, Matt confirms) runs it | Reads only. Ends when results reach Matt |
 | **G3** | Design and build | (a) UX/UI designs delivered into Paper and approved by Matt before any implementation. (b) Dual adversarial design review of this plan. (c) Matt's explicit build go | Local commits only. Nothing applied or deployed |
-| **G4** | Migration applied | Matt's go, named executor | The exact dual-reviewed SQL only: the role CHECK, the actor UUID and assurance columns with their CHECKs, and the attribution and predicate RPCs (section 5, T2). No pricing, formula or rate change |
+| **G4** | Migration applied | Matt's go, named executor | The exact dual-reviewed SQL only: the role CHECK, the actor UUID and assurance columns with their CHECKs, the paired assurance columns on estimates and alerts with their CHECKs and guard triggers, the extended estimate immutability trigger, and the attribution and predicate RPCs (section 5, T2). No pricing, formula or rate change |
 | **G5** | Enrollment | Matt only | Section 5 steps 2 to 5. Ends at the exact re-read |
 | **G6** | Restricted deploy | Matt's go, named executor | The exact reviewed commit, with the allowlist set from the re-read |
 | **G7** | Deployment verification (section 12) | Matt approves scope, and gives a separate go per person's sign-in | Ends on the result in current-state |
-| **G8** | The one authorized local new estimate | Matt. Needs G7 passed | One E2 estimate for the named bid and Jackson's comparable Fillout check (section 13). Ends release 1 |
+| **G8** | The one authorized local new estimate | Matt. Needs G7 passed | For the single bid Matt names and nothing else: the E1 drafts, saves and autosave for it, one E2 estimate for it, and Jackson's comparable Fillout check (section 13). No quote, presentation, acceptance, sign-off, scheduling, GHL, Calendar, Slack, Gusto or other external work. Ends release 1 with the scope readback |
 | **G9** | The later handoff: quote, presentation and acceptance, booking, actuals, reconciliation, and any live effect | A separate later design, dual review and Matt's go per grant | Section 8. Not opened, implied or pre-authorized by G1 to G8 |
 
 ## 10. Tasks
@@ -285,7 +316,7 @@ input, formula, rate or financial calculation.
 |---|---|---|---|---|
 | D0 UX/UI for Matt's review in Paper: no-access page, sign-in flow, the held and denied states, the register entry points | Paper file only. No repo path | Named by the advisor | Matt | After G1, before any implementation (G3) |
 | T1 Contract | `web/src/lib/access/` (non-test), `web/src/lib/workforce/` | GPT-6.2 Sol | Claude Sonnet 5.5 | First, alone |
-| T2 Role, attribution and predicate migration, and pgTAP | new files in `supabase/migrations/` for the role CHECK, the actor UUID and assurance columns and CHECKs on drafts and presentations, and the service-role-only RPCs for draft save, discard and promotion, estimate create, presentation, acceptance and reversal, and category-overrun alert resolution (actor UUID, eligibility check and in-write predicates, section 5 and 6), plus `supabase/tests/workforce_staff_role_test.sql` and `supabase/tests/pilot_attribution_predicates_test.sql` | GPT-6.2 Sol | Claude Sonnet 5.5 | With T1 once the role name and RPC signatures are frozen |
+| T2 Role, attribution and predicate migration, and pgTAP | new files in `supabase/migrations/` for the role CHECK, the actor UUID and assurance columns and CHECKs on drafts and presentations, the paired `created_by_assurance` and `resolved_by_assurance` columns with their CHECKs and guard triggers, the extended estimate immutability trigger, and the service-role-only RPCs for draft save, discard and promotion, estimate create, presentation, acceptance and reversal, and category-overrun alert resolution (actor UUID, eligibility check and in-write predicates, section 5 and 6), plus `supabase/tests/workforce_staff_role_test.sql` and `supabase/tests/pilot_attribution_predicates_test.sql` | GPT-6.2 Sol | Claude Sonnet 5.5 | With T1 once the role name and RPC signatures are frozen |
 | T3 Shell and auth flow | `web/src/proxy.ts`, `web/src/lib/supabase/proxyDecision.ts`, `web/src/app/(app)/layout.tsx`, `web/src/app/(app)/page.tsx`, `web/src/app/(app)/jobs/layout.tsx`, `web/src/app/(app)/estimates/layout.tsx`, `web/src/app/(app)/EstimatorChip.tsx`, `web/src/app/auth/`, `web/src/lib/estimator.ts` (deleted only after T4 and T5 land) | Claude Sonnet 5.5 | GPT-6.2 Sol | T4, T5 |
 | T4 Estimates | `web/src/app/(app)/estimates/` except its layout, `web/src/lib/estimates/` including `commercialLifecycle.ts`, `web/src/lib/ghl/`. Callers move to T2's RPCs with the verified Auth UUID on every path including drafts, create, status and correction; legacy history preserved; quoted price and override reason refused on create; markup handled exactly as today; E3 to E6 held; E7 held; E8 to E10 denied; GHL serializers unreachable from any allowed path | GPT-6.2 Sol | Claude Sonnet 5.5 | T3, T5 |
 | T5 Jobs, snapshot and dispatcher boundary | `web/src/app/(app)/jobs/` except its layout, `web/src/lib/jobs/` (including the snapshot write, `scheduleActions.ts`, `exceptionActions.ts`, `alertActions.ts` moved to T2's alert RPC), `web/src/lib/ledger/`, `web/src/lib/forecasts/`. No edge-function change | GPT-6.2 Sol | Claude Sonnet 5.5 | T3, T4 |
@@ -315,6 +346,13 @@ This proves reviewed code and not the deployed environment, which section 12 che
 - **Attribution.** Every allowed write records the fixture's Auth UUID with `authenticated` assurance and the name at the time, including draft save,
   autosave, discard and promotion. The CHECKs reject an `authenticated` row with no UUID. An RPC call with a UUID that is not an active `owner` or
   `finance_staff` profile refuses. No protected action accepts an actor argument. Legacy rows are byte-identical before and after.
+- **Paired assurance (pgTAP).** Positive: an E2 create and a category-overrun resolution through the T2 RPCs store the fixture UUID with `authenticated`.
+  Negative, each refusing with zero writes: an `authenticated` row with a null actor, a payload `created_by`, an actor that differs from the RPC's verified
+  actor, an ineligible UUID, a direct update of `created_by` or `created_by_assurance`, and a change to a resolved alert's `resolved_at`, `resolved_by` or
+  `resolved_by_assurance`. Legacy states still pass: an estimate created by the existing create RPC with a null `created_by`, a legacy fixture seeded before
+  the migration with a real actor and no assurance reading back unchanged and labeled legacy, and the Calendar exception RPC still resolving its alert with
+  no actor. The four mutable estimate columns still update, and the existing pgTAP suites run unchanged and stay green. A source scan fails if app code
+  writes either pair outside the T2 RPCs.
 - **Pricing.** E2 recomputes total, labor hours, labor dollars and the rate snapshot server-side. A non-default valid markup (for example 32.5) is accepted
   and the stored result equals the unmodified calculator's output for those inputs. An input the existing validation rejects (a negative or non-numeric
   markup) is still rejected, and no new rule is added. A client quoted price or override reason is refused. Line prices that do not split the server total
@@ -332,22 +370,24 @@ This proves reviewed code and not the deployed environment, which section 12 che
 After G6 and before any real record. A named executor independent of implementers and reviewers (proposed Claude Sonnet 5.5, Matt confirms) runs these under
 Matt's approval of the scope. Reads only, except the per-person sign-in in step 4.
 1. **Release identity.** A platform readback shows the live deployment is the reviewed commit. A catalog readback of the live database compares each
-   deployed function definition, CHECK constraint, column and EXECUTE grant from G4 with the reviewed SQL itself. A migration filename, version or
-   history row is not proof.
+   deployed function definition, CHECK constraint, column and EXECUTE grant from G4 with the reviewed SQL itself. That explicitly includes the paired
+   `created_by_assurance` and `resolved_by_assurance` columns and their CHECKs, both guard triggers with their functions, the extended estimate immutability
+   function with its trigger binding, and the E2 and J4 RPC bodies. A migration filename, version or history row is not proof.
 2. **Every address.** List the production domain, platform addresses, aliases and older deployments that respond. Record for each whether it runs guarded or
    older code. Any reachable open build is closed or protected before G8, which is a separate live change with its own go.
 3. **Anonymous probes.** Plain GET or HEAD only, and only to a fixed list proven by T6 to write nothing on render: `/`, `/estimates`, `/jobs`, `/auth/sign-in`
    and the no-access page. Never a detail route (so never `/jobs/[jobNumber]` or `/estimates/[id]`), never the auth callback and never an action. Each guarded
    one returns a redirect or the no-access page and no data. Action denial is Replay from section 11, not Verified live.
 4. **Sign-in, one person at a time.** Each of Matt, Dane and Jackson needs a separate go from Matt, because sign-in sends a login email and writes a session.
-   All three legs are mandatory and none is waived. Each reaches only the list pages, matches the private mapping exactly (person, Auth id, role, active),
+   All three legs are mandatory and none is waived. Each reaches only the list pages and never opens the new-estimate form, because autosave writes a
+   draft. Each matches the private mapping exactly (person, Auth id, role, active),
    signs out, and a replay of the old cookie denies. The mapping comparison is recorded privately and only its pass or fail appears anywhere else. A person
    who cannot sign in, or whose result does not match the mapping, is a failed leg.
    **Negative identity.** A live sign-in by an ineligible identity runs only if an existing identity already authorized for that use is available. None is
    created for it. Without one, that leg is recorded as Pending, and the offline denial suite (section 11) is mandatory and recorded as Replay, never as
    Verified live.
 5. **Independent paths.** A read-only inventory, as counts and states, of unprocessed and dead-lettered outbox rows, scheduled jobs and the functions and
-   crons that can write to GHL, Calendar or Slack.
+   crons that can write to GHL, Calendar or Slack, plus a baseline count of drafts and estimates carrying `authenticated` assurance, which must be zero.
 6. **Config proof is behavioral.** A request that must deny and a request that must admit, never a listing of variable names.
 
 G7 passes only if steps 1 to 6 pass for all three people, with the negative identity leg either passed live or Pending with its Replay proof recorded. A
@@ -359,9 +399,14 @@ change to the build, migration or environment, other than entering data, voids t
 **Release 1, after G8. This is the whole of release 1's pilot.**
 1. Matt confirms the pilot bid. It is fresh, unscheduled and not excluded (section 6). No prior job record or Gusto project exists for it. Estimate 1431
    is excluded.
-2. Jackson builds it once in the app (E2, with any markup the existing validation accepts) and once in Fillout. Compare total, person-hours and labor
-   dollars. Label any variance from evidence and otherwise unknown. Fillout is never adopted automatically and no price moves. This comparison is required.
-3. Release 1 ends here. The app records no quote, presentation, acceptance, booking, job number, actuals or payroll for this bid.
+2. Jackson builds it once in the app (its E1 drafts and autosave, then one E2 estimate, with any markup the existing validation accepts) and once in
+   Fillout. Compare total, person-hours and labor dollars. Label any variance from evidence and otherwise unknown. Fillout is never adopted automatically and
+   no price moves. This comparison is required. No other bid gets a real draft or estimate under G8.
+3. **Scope readback.** A named executor reads, read-only from the database, every draft and estimate carrying `authenticated` assurance. Matt confirms
+   privately that each belongs to the named bid and that exactly one E2 estimate exists. Any other row stops the pilot and goes to Matt. Nothing is deleted
+   or rewritten, and that row is excluded. The readback calls no GHL, Calendar, Slack or Gusto, and the offline proof (section 11) shows E1 and E2 make no
+   outside call.
+4. Release 1 ends here. The app records no quote, presentation, acceptance, booking, job number, actuals or payroll for this bid.
 
 **Normal operations continue unchanged.** Staff quote and book this customer on their normal timeline, outside the app, exactly as today. Dane never
 pauses or delays a quote or booking for the pilot. If the job is quoted or booked outside the G9 handoff, it leaves the app trial for good and is never
@@ -394,4 +439,5 @@ shifts and actuals, then reconciliation of all paid hours and dollars, with any 
 3. For G9: the final quote channel, Option A (one approved draft from the app) or Option B (manual in GHL)?
 4. Approve the G2 inventory, and name who runs it and the later Supabase and Vercel steps. Where do the private results go?
 5. For G9: Slack bot invitation to the crew channels before the first schedule, or accept a dead-lettered crew message on the first run?
-6. Manual fallback if access cannot clear in time: Dane books on his normal timeline, and Calendar, Gusto and quoting stay exactly as they are today.
+6. Manual fallback if access cannot clear in time: Dane books on his normal timeline, and Calendar, Gusto and quoting stay exactly as they are today. This
+   applies before any booking commits. After an app booking commits, a conflict is reconciled by read back first (section 8).
