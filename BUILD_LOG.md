@@ -50,16 +50,17 @@ Supabase project for all functions: `eiqqqwajmcpcwhvxxnhx`.
 The session is closed. Claude Sonnet 5.5 is the single close writer and edited only this entry and
 [current state](docs/work/current-state.md). Both are in one close commit whose SHA is not recorded here. The close
 was written against `main` at `48e053cdff88b4bc4cbace3f31e44c8286cc1374` with a clean index. No code, migration,
-function, deployment or live system changed. Nothing is Pushed, Deployed or Verified live, and no rollback was needed.
+function, deployment or live system changed. At close nothing was Pushed, Deployed or Verified live, and no rollback was
+needed. The post-close follow-up at the end of this entry records what changed afterward.
 
-**Committed this session (local, not Pushed).** Eight plan-only commits on top of `9fe7e9b31ef5751e9a4b3421290ca5e1bd1e982f`
+**Committed this session (local, not Pushed at close).** Eight plan-only commits on top of `9fe7e9b31ef5751e9a4b3421290ca5e1bd1e982f`
 (`ec08498`, `5b4365a`, `9c70815`, `19fb6ac`, `c90e804`, `e1048b9`, `23e4bda`, `48e053c`). They add only the
 [pilot access plan](docs/work/2026-12-14-pilot-access-plan.md), blob `9a031be29fa65ebb24a41ae137966c57ab383d9c`,
 which is the source of truth. It is design only and implies no production readiness. Against cached `origin/main` at
 `9af8a9efac5fee65ab9d6cc8e36d48cf2f21e6af`, `main` was 18 ahead and 0 behind before the close at `48e053c`, the
 pre-close checkpoint, then 19 ahead and 0 behind at the original close commit `fec5c8897f6adda32e113d53a2bbedc92b801185`.
-A later corrective bookkeeping commit to this pair adds one, expected 20 ahead and 0 behind on the unchanged cached
-ref. None of these figures involved a fetch. The initial live result at session start was 10 ahead and is a separate
+A later corrective bookkeeping commit to this pair was expected to add one, for 20 ahead and 0 behind on the unchanged
+cached ref. None of these figures involved a fetch and all are snapshots at close. The initial live result at session start was 10 ahead and is a separate
 fact.
 
 **Approvals used.** Matt approved scoped Phase 1, the named model assignments under the
@@ -120,15 +121,39 @@ and 19 passed with 91 filtered. From the repo root,
 passed 19 with 21 filtered. Replay at `9fe7e9b` totaled 131 passing offline tests, including 93 Vitest fixtures, 19 filtered-in Vitest action
 tests and 19 dispatcher tests.
 
-**Local, uncommitted and not aligned.** Fifteen other tracked docs and the untracked blank
-[pilot worksheet](docs/work/scheduled-job-pilot.md) remain Local. This close hashed them before and after and did not
-touch them. Their draft check found fixes still needed, including a stale Fillout requirement and older next actions.
+**Local, uncommitted and not aligned at close.** Fifteen other tracked docs and the untracked blank
+[pilot worksheet](docs/work/scheduled-job-pilot.md) remained Local. This close hashed them before and after and did not
+touch them. The follow-up below records their later reconciliation. Their draft check found fixes still needed, including a stale Fillout requirement and older next actions.
 The Committed plan and Matt's December 14 decisions override those broad pilot drafts. Align them to the plan before
 anyone relies on them. Nothing is staged.
 
 **Next session.** Resume with Matt's feedback on Paper. Confirm fixes or approval and get an explicit UX/UI decision.
 A separate G3 local build go is needed before any implementation. Release 1 then closes with one separately authorized
 fresh bid compared with Fillout. `NEXT_SESSION_PROMPT.md` was not touched.
+
+**Post-close follow-up (December 14, after the close).** The sections above are the state at close and stay as a dated
+snapshot. Claude Sonnet 5.5 wrote this follow-up and the matching refresh of [current state](docs/work/current-state.md)
+on Matt's go, "Go ahead and update those two docs, commit them and push to GitHub." The writer edits locally and makes
+one pathspec commit of those two files only. A separate executor handles GitHub after an independent check, and this
+entry does not record that result.
+
+Before this follow-up, a separate executor fast-forwarded GitHub `main` from `9af8a9efac5fee65ab9d6cc8e36d48cf2f21e6af`
+to `5a586409cc9fc77687b3331d1dfa11dc3714d4f5`. It verified that GitHub main, local main and HEAD matched and that the
+tree was clean. That is 21 commits, all Markdown. Ten are the earlier Session 25 and policy commits that were also
+unpushed at session start. The other eleven are the Session 26 commits above, `883bec9`, which clarified the test totals
+and financial evidence, and the final commit `5a58640`. That last commit reconciled fifteen tracked docs and the blank
+worksheet after the close, so the item reported above as Local and not aligned is now Committed and Pushed. An
+independent final check passed for the 21 docs-only commits, for the whole range and the last commit under
+`git diff --check`, and for the two BUILD_PLAN clarifications. It also found the approved access plan and the
+Standing Instructions unchanged by the 16-file commit. Replay evidence above is unchanged, and no test was run for
+these Markdown commits.
+
+No code, migration, function, deployment or live system changed. Nothing is Deployed or Verified live and no release
+was made. Matt's decisions, the approvals and the open findings above are unchanged, and no policy changed. The next
+endpoint is still Matt's review of the Paper boards, then a separate G3 local build go, with G2 and the later live
+gates unchanged. The active plan still leaves open when the 30 days of live use start, either at the G8 estimate and
+drafts or at the first G9 actuals. That is Matt's to decide and adds no blocker. Check Git and the remote for current
+parity.
 
 ### 2026-12-14 — Session 25 · Session procedures, pilot plan and review policy amendment (docs only)
 
