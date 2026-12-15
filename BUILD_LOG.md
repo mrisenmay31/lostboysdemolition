@@ -55,9 +55,12 @@ function, deployment or live system changed. Nothing is Pushed, Deployed or Veri
 **Committed this session (local, not Pushed).** Eight plan-only commits on top of `9fe7e9b31ef5751e9a4b3421290ca5e1bd1e982f`
 (`ec08498`, `5b4365a`, `9c70815`, `19fb6ac`, `c90e804`, `e1048b9`, `23e4bda`, `48e053c`). They add only the
 [pilot access plan](docs/work/2026-12-14-pilot-access-plan.md), blob `9a031be29fa65ebb24a41ae137966c57ab383d9c`,
-which is the source of truth. It is design only and implies no production readiness. Cached parity at close is 18 ahead
-and 0 behind `origin/main` at `9af8a9efac5fee65ab9d6cc8e36d48cf2f21e6af`, with no fetch at close. Origin parity was
-live only at session start, when local was 10 ahead.
+which is the source of truth. It is design only and implies no production readiness. Against cached `origin/main` at
+`9af8a9efac5fee65ab9d6cc8e36d48cf2f21e6af`, `main` was 18 ahead and 0 behind before the close at `48e053c`, the
+pre-close checkpoint, then 19 ahead and 0 behind at the original close commit `fec5c8897f6adda32e113d53a2bbedc92b801185`.
+A later corrective bookkeeping commit to this pair adds one, expected 20 ahead and 0 behind on the unchanged cached
+ref. None of these figures involved a fetch. The initial live result at session start was 10 ahead and is a separate
+fact.
 
 **Approvals used.** Matt approved scoped Phase 1, the named model assignments under the
 [model policy](CLAUDE.md#standing-instructions), four read-only checks and local commits for the plan. The four
@@ -98,8 +101,8 @@ remains a separate unapproved read, and there is no further live, release or pus
 
 **Facts carried from the checks.** The December 14 access check failed. One active owner was observed, individual
 accounts are not confirmed, and anonymous HEAD requests reached the jobs and estimates list pages. Source shows
-privileged action gaps. No sign-in, write probe or real-cost query ran, and no real financial entry exists in the
-app. Estimate 1431 has a 422 on its document push, no document and no retry. Adoption is 0 real app estimates
+privileged action gaps. No sign-in or write probe ran. The adoption check found zero real app estimates. The number of real cost entries
+is unverified because no real-cost query ran. Keep real costs out of the app until access passes. Estimate 1431 has a 422 on its document push, no document and no retry. Adoption is 0 real app estimates
 against 495 raw Airtable records, a count and not 495 verified bids. Staff add Calendar events by hand, and an app
 booking of the same job can duplicate it. Manually created Gusto projects can be chosen at clock-in. The Gusto export,
 corrections and coverage of all paid time are unknown. The register owner and location are pending. BL-8, BL-6 and
@@ -114,7 +117,8 @@ the first command was `run_vitest '' src/lib/jobs/__tests__/{validate,scheduleVi
 and 93 passed. The second was `run_vitest 'scheduleEstimateAction|presentEstimateAction|recordEstimateAcceptanceAction' 'src/app/(app)/jobs/__tests__/actions.test.ts' 'src/app/(app)/estimates/__tests__/actions.test.ts'`
 and 19 passed with 91 filtered. From the repo root,
 `/usr/bin/env -i DENO_DIR=/Users/mattrisenmay/Library/Caches/deno /opt/homebrew/bin/deno test --cached-only --frozen --deny-net --deny-env --deny-run --deny-write --filter '/buildScheduleCalendarEventBody|job\.scheduled|a succeeded row/' supabase/functions/integration-dispatcher/handlers_test.ts`
-passed 19 with 21 filtered. That totals 131 offline passes.
+passed 19 with 21 filtered. Replay at `9fe7e9b` totaled 131 passing offline tests, including 93 Vitest fixtures, 19 filtered-in Vitest action
+tests and 19 dispatcher tests.
 
 **Local, uncommitted and not aligned.** Fifteen other tracked docs and the untracked blank
 [pilot worksheet](docs/work/scheduled-job-pilot.md) remain Local. This close hashed them before and after and did not

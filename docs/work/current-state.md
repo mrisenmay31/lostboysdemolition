@@ -5,12 +5,14 @@ and follow the [agent workflow](../development/agent-workflow.md).
 
 ## STATE
 
-**As of December 14, 2026 · Session 26 closed · design only, no build, no release.** Written against local `main` at
-`48e053cdff88b4bc4cbace3f31e44c8286cc1374`, the parent of the close commit. Branch `main`. The index was clean
-at write time. Local is 18 ahead and 0 behind `origin/main` at `9af8a9efac5fee65ab9d6cc8e36d48cf2f21e6af`. That
-parity comes from the cached remote ref at close, with no fetch. Origin parity was live only at session start, when
-local was 10 ahead. All 18 commits are Committed and none is Pushed. Nothing is Deployed or Verified live from this
-session, no release was made and no rollback was needed.
+**As of December 14, 2026 · Session 26 closed · design only, no build, no release.** Written against local `main`, branch `main`, with a clean index.
+`48e053cdff88b4bc4cbace3f31e44c8286cc1374` is the pre-close checkpoint. The original close commit is
+`fec5c8897f6adda32e113d53a2bbedc92b801185`. Against cached `origin/main` at
+`9af8a9efac5fee65ab9d6cc8e36d48cf2f21e6af`, `main` was 18 ahead and 0 behind before the close at `48e053c`, then
+19 ahead and 0 behind at `fec5c88`. A later corrective bookkeeping commit to this pair adds one, expected 20 ahead and
+0 behind on the unchanged cached ref. These figures come from the cached remote ref with no fetch. The initial live
+result at session start was 10 ahead and is a separate fact. Every local commit is Committed and none is Pushed.
+Nothing is Deployed or Verified live from this session, no release was made and no rollback was needed.
 
 **Next endpoint.** Matt reviews the Paper boards and either approves the UX/UI or sends fixes. After that he gives a
 separate G3 local build go. Nothing is built before both. Release 1 then ends with restricted access and one
@@ -47,12 +49,13 @@ their own go. Real costs stay out of the app and the restricted register's locat
 and change only the plan file (blob `9a031be29fa65ebb24a41ae137966c57ab383d9c`). Two blind design reviews passed on
 base `23e4bdae4b900e409299f2dae7f78dd5c1042529` to head `48e053c`. Claude Opus 5.5 returned APPROVE WITH NITS and the
 independent GPT-6.3 Astra, High reasoning, Standard speed reviewer returned APPROVE. All earlier majors and blockers
-are closed. Tests are Replay only. 131 offline fixture tests and 19 dispatcher tests passed at `9fe7e9b`, and
-nothing was re-run at close. Commands are in the log entry. No test covers the new controls, a browser or production.
+are closed. Tests are Replay only. Replay at `9fe7e9b` totaled 131 passing offline tests, including 93 Vitest fixtures, 19
+filtered-in Vitest action tests and 19 dispatcher tests. Nothing was re-run at close. Commands are in the log entry. No test covers the new controls, a browser or production.
 
 **Access, adoption and checks still open.** The December 14 access check failed. One active owner was observed,
 individual accounts are not confirmed, anonymous HEAD requests reached the list pages and privileged action gaps
-exist by source. No sign-in, write probe or real-cost query was run and no real financial entry exists in the app.
+exist by source. No sign-in or write probe was run. The adoption check found zero real app estimates. The number of real cost
+entries is unverified because no real-cost query ran. Keep real costs out of the app until access passes.
 Estimate 1431 shows a 422 on its document push with no retry and no document. The app holds 0 real estimates against
 495 raw Airtable records, which is a count and not 495 verified bids. Staff Calendar booking is manual and an app
 booking can duplicate it. Manually created Gusto projects can be chosen at clock-in. The Gusto export, corrections
