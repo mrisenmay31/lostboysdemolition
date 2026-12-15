@@ -1,5 +1,7 @@
 # Airtable Automation Setup Instructions
 
+> **Reference only (2026-12-14).** Both automations were deployed in the live base as of 2026-07-30, as recorded in the [automations README](README.md). These steps describe re-creation only. Creating, editing, testing or toggling a live automation is a Matt-only gate under the [agent workflow](../docs/development/agent-workflow.md#4-approvals). Airtable and Fillout keep running in parallel under the [December 14 roadmap](../docs/2026-12-14-profitability-roadmap.md) and the [pilot access plan](../docs/work/2026-12-14-pilot-access-plan.md).
+
 Two automations must be configured manually in the Airtable UI.
 Scripts are in this directory: `create-line-items.js` and `update-line-items.js`.
 

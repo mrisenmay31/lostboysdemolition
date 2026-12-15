@@ -4,6 +4,8 @@
 > builder redesign builds first (`2026-09-02-estimate-builder-redesign.md`); this plan executes right after it.
 > Auth dormancy (originally a lane here) moved into the redesign build (Lane A). Build Planning Rule: re-present
 > the task list to Matt at dispatch (rulings and design are locked; only the dispatch is pending).
+>
+> **Reference note (2026-12-14).** This plan is staged history and is not approved for build or dispatch. Neither the September ordering above nor any Dec 19–23 date in the [December 14 roadmap](../../2026-12-14-profitability-roadmap.md) makes it executable. Release 1 is the [pilot access plan](../../work/2026-12-14-pilot-access-plan.md), which covers access and one fresh unscheduled app bid. The GHL stage projection here is a stage move, and the pilot plan holds stage moves, scheduling and actuals for separately designed and authorized later work (G9). The BILL step (Task 14), the time import (Task 13) and the foreman area are not current direction. The foreman area stays deferred per the [adoption checklist](2026-09-02-adoption-sprint-checklist.md). No new time clock or BILL is in scope. The [active plan](../../../BUILD_PLAN.md#30-day-implementation-plan) governs sequence, and live state is in [current state](../../work/current-state.md).
 
 ## Rulings (Matt, 2026-09-02)
 1. **8b scope** = an owner/picker-side **"Mark started / Mark completed"** action on the job detail page: a status

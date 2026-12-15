@@ -4,15 +4,18 @@ Everything in this directory was **once authoritative and no longer is**. It is 
 provenance: to explain how a decision was reached, or what a number used to be, when a current
 doc contradicts an older one.
 
-**Do not plan from anything in here.** The current, authoritative set lives at the repo root:
+**Do not plan from anything in here.** The current, authoritative set lives at the repo root and in `docs/work/`:
 
 | Read this instead | For |
 |---|---|
 | `DISCOVERY_2026-07-31.md` | Business ground truth — real pricing formulas, financial analysis |
-| `SYSTEM_AUDIT_2026-07-30.md` | Systems ground truth — live Airtable/Supabase/repo state |
-| `BUILD_PLAN.md` | The official plan (A–G + Track B) |
+| `SYSTEM_AUDIT_2026-07-30.md` | A 2026-07-30 snapshot of Airtable, Supabase and the repo, not live state. Its §2 describes the old `Jobs (old)` table, not the live base. See `DISCOVERY_2026-07-31.md` §8. |
+| `BUILD_PLAN.md` | The plan document. Its `## 30-day implementation plan` section is the active plan as of 2026-12-14. A–G + Track B are historical phases. |
 | `BUILD_LOG.md` | Deploy + session history |
 | `CLAUDE.md` | Entry point and repo map |
+| `docs/work/current-state.md` | Current endpoint. It links the [pilot access plan](../work/2026-12-14-pilot-access-plan.md), the approved Release 1 plan. |
+
+This index registers archived files only. The pilot access plan is current and is not archived.
 
 Filenames are unchanged from when these lived at the repo root, so older BUILD_LOG entries and
 session transcripts that cite them by name still resolve — the path is now

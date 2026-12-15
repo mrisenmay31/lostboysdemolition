@@ -7,6 +7,8 @@
 
 ---
 
+> **Reference only (2026-12-14).** The Bill.com and Zapier steps and the action items and recommended sequence below are historical. The December pilot uses Gusto for time and payroll and Coast for expenses, with checks recorded separately and no new time clock or BILL. Matt confirmed crews can select a project at clock-in once someone manually creates that job's project in Gusto. The pre-payroll export, corrections, payroll tie-out and programmatic access are unverified, and the Gusto report and the API are separate questions. No payroll connector is built or approved, and Release 1 records no actuals or payroll. See the [December 14 roadmap](docs/2026-12-14-profitability-roadmap.md) and the [pilot access plan](docs/work/2026-12-14-pilot-access-plan.md). Fillout and Airtable run in parallel. Current status is in [current state](docs/work/current-state.md).
+
 ## TL;DR — Recommended Architecture
 
 | Source | Mechanism | Direction | Frequency |

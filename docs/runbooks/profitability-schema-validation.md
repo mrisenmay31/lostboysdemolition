@@ -16,6 +16,8 @@ runbook, regardless of which phase or lane it belongs to.
 
 ## 2. The 8-step sequence
 
+> **Reference note (2026-12-14).** A rollout window in step 7 does not authorize a production change. Current approval gates govern, so any production apply or deletion needs Matt's explicit go under the [approvals rules](../development/agent-workflow.md#4-approvals) and the [pre-release checklist](../development/agent-workflow.md#release-evidence-and-rollback-checklist). Phases 4–6 of the v2 plan are frozen backlog per the [adoption checklist](../superpowers/plans/2026-09-02-adoption-sprint-checklist.md). The [pilot access plan](../work/2026-12-14-pilot-access-plan.md) gate G4 applies only its exact dual-reviewed SQL, on Matt's go. Direction is in the [December 14 roadmap](../2026-12-14-profitability-roadmap.md).
+
 This is the canonical sequence, carried verbatim from v2 Task 0A Step 2. Every schema task follows
 these eight steps in order:
 

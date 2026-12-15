@@ -24,6 +24,8 @@
 > Version 1 of this plan is archived at
 > `docs/archive/2026-08-18-live-job-profitability-health-dashboard.md`.
 
+> **Reference only (2026-12-14).** This Version 2 plan is not the active plan. The [December 14 roadmap](../../2026-12-14-profitability-roadmap.md) sets direction, and the [30-day plan in BUILD_PLAN.md](../../../BUILD_PLAN.md#30-day-implementation-plan) sets sequence. Where the ledger and phases below name direct Stripe invoicing, Synder to QuickBooks, BILL expenses (Task 14), a timekeeping vendor (Task 13) or a foreman checklist area, the December pilot direction is GHL itemized estimates with invoices through Stripe, Gusto for time and payroll, Coast for expenses and separate checks. Nothing in this plan is approved for build. Release 1 is the [pilot access plan](../../work/2026-12-14-pilot-access-plan.md), and scheduling to a `JOB-XXXX`, GHL, Calendar and Slack effects, actuals and profitability reporting are gated separately there (G9). Phases 4–6 remain frozen backlog per the [adoption checklist](2026-09-02-adoption-sprint-checklist.md). Historical decisions stay as recorded.
+
 ## Version 2 decision ledger
 
 - The GHL opportunity exists throughout the commercial and operational lifecycle. It is not the canonical financial job record.

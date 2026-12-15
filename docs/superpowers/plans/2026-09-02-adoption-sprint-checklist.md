@@ -3,6 +3,8 @@
 > The build side of adoption is the estimate builder redesign (`2026-09-02-estimate-builder-redesign.md`, builds
 > Session 18) followed by the 8b status action (`2026-09-02-v2-task8b-status-action-staged.md`). These items are the
 > no-code half. Check them off in this file; BUILD_LOG records the dates.
+>
+> **Reference note (2026-12-14).** Under the [December 14 roadmap](../../2026-12-14-profitability-roadmap.md), Airtable and Fillout run in parallel, Gusto holds time and payroll, and Coast holds expenses. The Cutover mandate, the Airtable stop test under Measure and the BILL items are superseded. No new time clock or BILL is in scope. The approved release plan is the [pilot access plan](../../work/2026-12-14-pilot-access-plan.md). Current endpoint is in [current state](../../work/current-state.md) and the [active plan](../../../BUILD_PLAN.md#30-day-implementation-plan).
 
 ## Before / during the redesign build
 - [ ] **Slack bot invites** to Crew 1–4 channels (BL-8, open since 2026-08-20). Until done, every real scheduled

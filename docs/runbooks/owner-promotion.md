@@ -5,6 +5,8 @@
 > owner gate are all bypassed; `/` → `/jobs` for everyone. Set
 > `OWNER_AUTH_ENABLED=true` in Vercel to re-arm; nothing below changes.
 
+> **Reference note (2026-12-14).** §3 checks page gates only, on the `/jobs` routes. `/estimates` was left open in August as the estimator surface. That is not approval to keep financial data there, and the December 14 access review has not cleared it. §3 does not test server actions, and [current state](../work/current-state.md) records that the action checks are not enough. Step 1 of §3 sends a real sign-in email, so it is a sent message and not a read-only check. §4 is deferred per the [adoption checklist](../superpowers/plans/2026-09-02-adoption-sprint-checklist.md), so do not send an invite without Matt's approval. §2 records the August promotion and is not the pilot enrollment step. An owner role gives no app access by itself under the [pilot access plan](../work/2026-12-14-pilot-access-plan.md), which sets its own enrollment order in section 5. Direction is in the [December 14 roadmap](../2026-12-14-profitability-roadmap.md).
+
 v2 Task 8a (Session 14, 2026-08-27). Run at the session's production gate,
 each step on Matt's explicit go. Idempotent; re-runnable.
 

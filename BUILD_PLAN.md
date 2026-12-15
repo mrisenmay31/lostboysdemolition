@@ -2,7 +2,7 @@
 
 ## 30-day implementation plan
 
-**December 14, 2026 amendment · Phase 1 pending.** The [December 14
+**December 14, 2026 amendment · Phase 1 scope approved, design only, live actions pending.** The [December 14
 roadmap](docs/2026-12-14-profitability-roadmap.md) governs strategy. This section is its active
 implementation sequence and supersedes conflicting July–September plans, the [staged Task 8b
 design](docs/superpowers/plans/2026-09-02-v2-task8b-status-action-staged.md), and the December 8
@@ -12,77 +12,219 @@ blueprint's manual-first sequence. Use the
 replaceable session status. [Agent workflow](docs/development/agent-workflow.md) covers session and
 review procedure. Follow the [Model assignment and advisor
 policy](CLAUDE.md#model-assignment-and-advisor-policy-matt-2026-12-14) and all project approval and
-release gates. Matt's approval for this documentation leaves Phase 1 pending. Present the scoped build
-plan and model assignments to Matt for explicit approval before coding. Obtain the applicable approvals
-for live verification, releases and production changes.
+release gates. On December 14 Matt approved the Phase 1 scope, the model assignments and four read-only
+checks, and [current state](docs/work/current-state.md) records those results. Every other live read or
+write, release and production change needs its own authorization, and each sensitive build still needs
+its design reviews before coding.
 
-Run one manually checked real job while testing source handoffs in parallel. Use the deployed estimate
-builder, scheduling, manual ledger and dashboard as the starting point. Preserve pricing to the cent and
+**Pilot access plan and status.** The [pilot access plan](docs/work/2026-12-14-pilot-access-plan.md) is the
+single source for the pilot's access rules, held operations, gates, tasks, verification and sequence. This
+section links to it and does not restate it. On December 14 Matt accepted the plan at G1, including the
+read-only completion route for a lost estimate-creation confirmation. It never covers a draft save. The route
+applies only after the original G8 authorization has ended. A repeat G7 must then reconcile and prove exactly
+one committed estimate against that original authorization. A separately authorized, completion-only G8 then
+permits just the readback and Jackson's required Fillout comparison, with zero writes (plan [section
+13](docs/work/2026-12-14-pilot-access-plan.md#13-pilot-sequence), step 4). A same-bid restart when nothing
+survives (question 8) stays deferred, so that bid stops. Two independent design reviews passed and
+implementation has not started. D0 delivered [19 sample screens in
+Paper](https://app.paper.design/file/01M9VVGWPVW4TG4RG7VJY3Q91B), 11 for the pilot and 5 and 3 for later
+concepts. Matt's feedback and approval of the UX/UI come next. The G2 identity inventory is a separate read
+that is not yet approved. G3 needs that UX/UI approval and, separately, Matt's explicit local build go. The
+December 14 production access check failed, and no cost count was queried. Later migration, enrollment,
+rollout, verification for all three people and live approvals appear in the plan only, and none is granted
+here.
+
+**Pilot scope.** Release 1 ends after access is verified and one separately authorized, fresh, unscheduled
+bid is built as a local app estimate, with explicit draft saves, and compared by Jackson with Fillout. The
+comparison is required. Release 1 makes no automatic adoption or rekey, customer quote, presentation,
+acceptance, actuals, payroll, alert, agent or external action. Everything after it is a later handoff (G9)
+that needs its own design, review and approval. Release 1 here means this access release and not the daily
+view release in Phase 2. Staff keep quoting, booking and running jobs as they do today, outside the app,
+and never wait for the pilot.
+
+**Who may do what.** Matt, Dane and Jackson have equal full financial visibility. Each may enter and
+correct actual costs and revenue, and any one of them may sign off labor reconciliation, once those
+functions are enabled. These are rights and not present capability, because the plan holds each such
+function until a gate opens it. Matt administers accounts outside the app. No agent has access or
+authority.
+
+**Priority.** Matt confirmed that one Lost Boys application, growing from the estimate builder, is the
+primary place to run jobs. The top priority is reliable gross margin and profitability by job, by crew
+and for the whole company, used to improve estimate reliability and field efficiency. Reporting keeps the
+accepted bid baseline, approved changes and actuals apart, and evidence comes before conclusions. Pilot
+totals cover pilot records only. Formal margin definitions and publication of actual margin stay gated
+until Matt approves them in Phase 3. No margin definition, price or rate changes. The
+[roadmap](docs/2026-12-14-profitability-roadmap.md#from-the-first-shift-to-the-next-bid) walks through the
+learning loop with an example.
+
+**First outcome after release 1.** One scheduled job whose record holds the exact accepted price as
+expected revenue, the estimated labor person-hours and labor dollars, and shifts by date and worker
+attributed to that same job and reconciled to Gusto payroll. Only the later handoff (G9) can reach it. For
+the pilot that reconciliation is manual. Staff create the job's Gusto project by hand, and a person checks
+attribution and the payroll tie-out. Nothing imports from Gusto or pushes to it automatically. The [scheduled
+job pilot worksheet](docs/work/scheduled-job-pilot.md) is an optional blank reference for those later steps
+and is not executable now. Only its blank form lives in Git, and real entries never do. Real entries wait
+until the handoff reaches worked shifts, and then they go in the restricted manual register. **Matt has not
+yet identified the register's secure location or owner. Both are open. Naming them is needed before any
+actuals entry, not for release 1 or the earlier handoff steps, and real data waits on that designation.** Dane and staff keep scheduling and running jobs as they do today, and none of that depends
+on an agent's permissions. The worksheet adds no new design, formula, policy or permission. Whether Gusto
+can supply coded shifts before payroll, and whether a project report matches after payroll, is not yet
+proven in this account.
+
+Once the later handoff opens, run one manually checked real job while testing source handoffs in parallel.
+Use the deployed estimate builder, scheduling, manual ledger and dashboard as the starting point. Preserve pricing to the cent and
 freeze the accepted estimate version, original labor hours, cost allowances, quoted price and original
 dates. Only a documented approval changes the current budget. The [July discovery,
 §§6–7](DISCOVERY_2026-07-31.md#6-labor-underestimation--confirmed) explains why time attribution matters
 and why pricing inputs must be evaluated together. Supabase holds job facts, Obsidian holds company
 knowledge, and GitHub holds integration and calculation logic, tests and decisions.
 
-**Pilot sources.** Gusto for crew time and payroll, Coast for expenses, Google Calendar for Dane's
-expected finish, and GHL for invoicing through Stripe, with checks recorded separately. This supersedes
+**Pilot sources.** Gusto for crew time and payroll, where workers can select a project that staff first
+create by hand in the later handoff, Coast for expenses, Google Calendar for the crew schedule and Dane's
+expected finish (official scheduling today is Dane or another person adding the job as a Calendar event),
+and GHL for invoicing through Stripe, with checks recorded separately. This supersedes
 BILL and direct Stripe as the primary pilot routes, and the September ordering of BILL automation
-followed by time. Fillout and Airtable stay in use alongside the pilot. Keep itemized GHL estimate
-documents as the quote route. Broader v2 Phases 4–6, foreman app and offline checklists, broad connector
-rollout, lead intake, legacy retirement, deposit policy, callbacks, client sign-off and wider
-calibration remain deferred.
+followed by time. Fillout and Airtable stay in use alongside the pilot. Itemized GHL estimate documents
+stay the quote route in principle. The current app push to GHL carries internal economics and stays held.
+A manual customer-safe quote in GHL is the recommendation for the later handoff. Matt's final channel
+choice is pending, and no send or push is authorized. Crew Calendar and Slack stay private and carry
+approved operational details only. Custom customer proposals and replacement billing are not part of this
+plan, and each needs Matt's separate approval. Broader v2 Phases 4–6, foreman app and offline
+checklists, broad connector rollout, lead intake, legacy retirement, deposit policy, callbacks, client
+sign-off and wider calibration remain deferred.
+
+**Learning loop.** Capture the inputs from the first shift against the original versioned accepted bid
+and keep approved changes separate. Use the evidence to label each variance an estimating miss, an
+execution or process issue, or unknown. Send each verified lesson to a named destination, which is the
+next comparable bid or site walk or a field process step, and check the later results. People verify
+lessons and approve any change to a bid, formula or field process. No pricing change applies
+automatically.
 
 ### Phase 1 · Dec 14–18, 2026 · Establish the baseline
 
-Proposed owners are Matt for financial access and reconciliation, Dane for Calendar and operations,
-Jackson for the accepted bid and estimating, and foremen and workers for coding and confirming entries.
-All dates and owners are proposed. At kickoff Matt confirms the pilot job and crew, who can read and
-write each type of data, the paid-time coding policy, where signed approvals and receipts live, which
-probes and live actions are authorized, and whether the proposed thresholds and dates fit crew
-availability. Local repo reads and replays can prepare the checks. Every live read or write waits for
-Matt's authorization within its scope.
+Dates in this section and in Phases 2 to 5 are historical planning targets set on December 14. They are not
+live work directions, and each step waits for its gates and for Matt's approvals. Phase 1 has two parts.
+Steps 1 and 2 are release 1 of the [pilot access plan](docs/work/2026-12-14-pilot-access-plan.md). Steps 3
+to 5 are the later handoff (G9), which needs its own design, dual review and Matt's go. Phases 2 to 5
+follow that handoff.
 
-1. **Access before real costs.** Inventory reads and writes on financial pages, the picker actions, bid
-   economics and GHL pushes, including direct server-action calls. The default-off `OWNER_AUTH_ENABLED`
-   is insufficient even after a page gate is restored because picker-gated writes and related
-   estimate/GHL surfaces also need verification. Verify anonymous and unassigned users are denied
-   sensitive reads and writes, and authorized users can complete the pilot. Check that crew Calendar and
-   Slack carry only approved operational details. Keep real financial data in an approved restricted
-   manual record until access passes.
-2. **Verify and schedule.** Use local history to prepare the estimate 1431 checklist. Obtain Matt's
-   authorization before any live read, including inspecting estimate 1431, its GHL opportunity, push
-   state and any document ID. Gain approval for a retry before writing. Finish the pending document
-   check on the same opportunity, verify itemized prices, value, crew-safe notes and revision
-   behavior, and record the result. In parallel, Jackson compares one real app bid with Fillout.
-   At the authorized pilot kickoff, refresh the app-versus-Airtable real-estimate adoption counts and
-   compare the deltas with the September baseline in `git show 97e7bfd:NEXT_SESSION_PROMPT.md`.
-   Keep the live comparison pending if access is unavailable. Confirm the accepted version and
-   schedule once when authorized through the [app scheduling
-   RPC](supabase/migrations/20260819170000_schedule_estimate_rpc.sql). A retry must recover the same
-   `JOB-XXXX`, budget and external links without duplicating jobs, calendar events or documents.
-   Hold a retry for any ambiguous external write, then match the external IDs before proceeding.
-3. **Record the first work date.** Dane confirms the dated worker roster, shifts, planned hours and job
-   number. Matt and Dane agree when travel, loading, shop, maintenance and training count toward a job
-   and how other paid time is coded. Workers select the job at clock-in or a job change. Keep time at
-   job level across scopes and record off days explicitly. Start the company Obsidian vault with
-   estimating guidance, procedures and job lessons keyed to `JOB-XXXX`.
-4. **Test handoffs alongside the manual record.** With Matt's authorization, each source owner checks
-   the first available live record against the following checklist. Record local or replay evidence
-   separately and keep unobserved live checks and corrections pending.
+Proposed owners are Matt for financial access and reconciliation, Dane for Calendar and operations,
+Jackson for the fresh bid, estimating and the Fillout comparison, and foremen and workers for coding and
+confirming entries in the later handoff. All dates and owners are proposed. Matt confirms the pilot bid at G8.
+At an authorized kickoff Matt confirms, for the later handoff, the job and crew, the paid-time coding policy, where
+signed approvals and receipts live, which finance functions are enabled and when, which probes and live
+actions are authorized, and whether the proposed thresholds and dates fit crew availability. Kickoff also
+scopes the inputs the job, crew and company reports need and lists each unanswered decision with an owner
+and date. Kickoff does not revive estimate 1431 or any GHL push. Local repo reads and replays can prepare
+the checks. Every live read or write beyond the December 14 read-only checks waits for Matt's authorization
+within its scope.
+
+1. **Access before any real record.** The [pilot access plan](docs/work/2026-12-14-pilot-access-plan.md) owns
+   the design. It restricts the app to Matt, Dane and Jackson through a server-side check that verifies each
+   person, and it holds every operation it does not open (sections 5 and 6). The December 14 read-only
+   production check failed. Anonymous list pages answered, source review found server-action gaps that the
+   picker does not close, and no sign-in or write probe ran. The default-off `OWNER_AUTH_ENABLED` is
+   insufficient even after a page gate is restored because picker-gated writes and related estimate and GHL
+   surfaces also need verification. No real-cost count was queried. Verifying the access build, including
+   each person's sign-in, is a separate live step under the plan. No real costs go into the app until access
+   is verified, and real financial data never goes in Git. Crew Calendar and Slack stay private, and the plan
+   inventories their audiences before any later effect.
+2. **One fresh bid, built locally and compared with Fillout.** After access is verified, a separate G8
+   authorization covers one named fresh, unscheduled bid. Jackson builds it once in the app, with any explicit
+   draft saves and one local estimate, and once in Fillout. He compares total, person-hours and labor dollars.
+   The comparison is required. Label any variance from evidence and otherwise unknown. Fillout is never
+   adopted automatically, nothing is rekeyed into the app automatically and no price moves. The plan's [pilot
+   sequence](docs/work/2026-12-14-pilot-access-plan.md#13-pilot-sequence) covers a lost estimate-creation confirmation, a
+   resume and a replacement. If an authorization ends with no estimate and no live draft, that bid stops and
+   no same-bid restart exists. Release 1 ends when the plan's scope readback passes. The app records no
+   customer quote, presentation, acceptance, booking, job number, actuals, payroll or alert for this bid, and
+   no agent or outside system is involved. Matt confirms the pilot bid at G8, and no bid is chosen yet. His
+   feedback on the D0 screens comes next, and G3's local build go is separate. At the authorized kickoff, refresh the read-only app-versus-Airtable real-estimate
+   adoption counts and compare the deltas with the September baseline in
+   `git show 97e7bfd:NEXT_SESSION_PROMPT.md`. Current state records the December 14 counts, and the Airtable
+   figure counts raw records and not verified bids. Keep the live comparison pending if access is
+   unavailable.
+
+   **Estimate 1431 stays separate.** Its document push returned a 422, no GHL document exists and no retry
+   ran. That older test carryover is not the pilot bid and is not part of kickoff or release 1. Nothing here
+   reuses or cleans it, and any further live read of it needs Matt's separate authorization. The GHL push
+   and any retry stay held, because the current push writes internal economics to GHL.
+
+**Later handoff (G9).** Steps 3 to 5 are outside release 1. Each live effect needs its own design, dual
+review and Matt's go, and nothing in release 1 pre-authorizes any of it. The plan's [later
+effects](docs/work/2026-12-14-pilot-access-plan.md#8-later-live-effects-g9-requirements-before-any-design-can-pass)
+and [gates](docs/work/2026-12-14-pilot-access-plan.md#9-gates) are the source.
+
+3. **Quote, accept and schedule one job.** Use a fresh, unbooked bid with the exact customer-accepted
+   version, price and scope. The release 1 bid qualifies only if it still meets that test at the grant, and
+   otherwise a new eligible bid needs its own authorization. A delivered quote or accepted amount that
+   differs from the frozen original stops with no repricing. Nobody imports an old quote or proceeds on an
+   existing manual event. A job already booked by hand leaves the app trial for good and is never also
+   scheduled in the app. Booking needs one verified owner with exclusive scheduling responsibility from the
+   grant through delivery and any recovery, so no duplicate of a manual event can arise. Scheduling then runs
+   once through the [app scheduling RPC](supabase/migrations/20260819170000_schedule_estimate_rpc.sql). It
+   issues one permanent `JOB-XXXX` and a frozen baseline of the accepted price, estimated person-hours,
+   labor dollars and original dates. A read back checks those values before anyone creates the job's Gusto
+   project or any shift is coded. A retry must recover the same `JOB-XXXX`, budget and external links
+   without duplicating jobs, calendar events or documents. Hold a retry for any ambiguous external write,
+   then match the external IDs before proceeding.
+
+   **Pilot trigger.** The recommended trigger, not a decision to launch, is the existing app **Schedule
+   job** step on that fresh accepted app estimate once access is cleared. Matt has said he is open to a
+   deliberate scheduling trigger, such as a form or something that puts a job on the calendar or creates a
+   record. That is openness only and authorizes no build or live action. Staff keep scheduling by Calendar
+   event as today. A Calendar event alone cannot meet the Phase 1 acceptance of a permanent `JOB-XXXX` and a
+   frozen baseline, so it is at most a historical manual booking and is not the pilot. An earlier accepted estimate or quote is
+   never imported, and the app's Record only switch is not an import switch. This adds no pricing rule or
+   variance formula. See the [worksheet checkpoint](docs/work/scheduled-job-pilot.md#pilot-bid-checkpoint).
+
+   As read in source at `9fe7e9b`, the app path is Mark as presented, then Record acceptance (a status
+   change alone is not acceptance), then Schedule job, which issues `JOB-XXXX` and freezes the baseline.
+   That path was exercised live only on August 2026 test jobs. No real job has used it, and no live
+   scheduling or rescheduling was run on December 14. Fillout, Airtable and manual Calendar events do not
+   enter it. Scheduling queues main and crew Calendar copies and a Slack message, plus a GHL stage update
+   where an opportunity is linked. Inbound Calendar sync follows only app-linked events, and the app does
+   not support adopting a manual event. Retry-safe job creation does not prove zero downstream duplicates,
+   so match external IDs after any retry. It also covers only the job number. Resubmitting a manual ledger
+   entry can duplicate a charge or hours, so check before re-entering. Do not invent a `JOB-XXXX`. The
+   worksheet's optional legacy reference for a manual event is not a route into this path.
+4. **Record the first work date.** After the job exists and its baseline read back matches, Dane confirms
+   the dated worker roster, shifts, planned hours and job number. Matt and Dane agree when travel, loading,
+   shop, maintenance and training count toward a job and how other paid time is coded. Workers select the
+   job at clock-in or a job change. Keep time at job level across scopes and record off days explicitly.
+   Record the first shift against the frozen baseline so later variances start from fixed inputs. Capture
+   each work date, worker and project hours in the restricted register, using the blank [pilot
+   worksheet](docs/work/scheduled-job-pilot.md) as a reference. Keep paid actuals apart from provisional
+   daily figures and infer nothing at scope level. Start the company Obsidian vault with estimating
+   guidance, procedures and job lessons keyed to `JOB-XXXX`.
+5. **Test handoffs alongside the manual record.** Once the handoff opens and with Matt's authorization,
+   each source owner checks the first available live record against the following checklist. Record local
+   or replay evidence separately and keep unobserved live checks and corrections pending.
 
 | Source | Proof to gather | Manual fallback |
 | --- | --- | --- |
-| Gusto · Matt and foreman | Confirm same-day job selection for assigned workers. Verify a dated employee shift is visible before payroll and trace a correction through payroll. The project report may omit hours awaiting payroll. | Match daily timesheets to the roster and confirm uncoded hours with the foreman. Label daily labor dollars provisional until payroll reconciles. |
+| Gusto · Matt and foreman | Name who looks up or creates the job's project before the first clock-in (owner to be decided), then confirm same-day job selection for assigned workers. Verify a dated employee shift is visible before payroll and trace a correction through payroll. The project report may omit hours awaiting payroll. These checks are unproven in this account. | Match daily timesheets to the roster and confirm uncoded hours with the foreman. Label daily labor dollars provisional until payroll reconciles. |
 | Coast · Matt and foreman | Confirm job selection and trace one posted charge and a later refund or correction by transaction ID. Surface uncoded charges for assignment. | Match an export or receipt to the transaction ID. Keep unresolved charges visible and unattributed until checked. |
 | Calendar · Dane | Trace the app-linked event and its current finish. Change the active job's finish during the authorized test and confirm staffing and workdays while preserving original dates. | Record the dated change and source event ID. Dane confirms the remaining shifts. |
-| GHL, Stripe and checks · Matt | Match a GHL invoice, a partial Stripe payment and a later refund or credit when available. Trace a check by its receipt or deposit reference. | Match provider IDs and check records in a restricted register before posting entries. |
+| GHL, Stripe and checks · Matt | Match a GHL invoice, a partial Stripe payment and a later refund or credit when available. Trace a check by its receipt or deposit reference. | Match provider IDs and check records in the restricted register, once designated, before posting entries. |
 
-**Acceptance evidence.** Access results, estimate 1431 outcome, app-versus-Airtable adoption counts,
-one accepted estimate with its comparable Fillout bid, one permanent job number and frozen baseline,
-checked roster and first coded shifts, retry outcome and a source-by-source fallback. Start the 30 days
-of live use at the first real entry.
+**Acceptance evidence for release 1.** The plan's access verification results, one authorized local
+estimate for the one fresh bid with Jackson's required Fillout comparison, and a passing scope readback.
+Add the app-versus-Airtable adoption counts, or mark them pending where access is unavailable. Estimate
+1431 is not part of this evidence.
+
+**Acceptance evidence for the later handoff.** One accepted estimate with the exact customer-accepted
+version, one permanent job number and frozen baseline, checked roster and first coded shifts, retry
+outcome and a source-by-source fallback. A manually created Calendar event alone does not meet this
+evidence. Start the 30 days of live use at the first real entry. Whether that means the G8 estimate and
+drafts or the first G9 actuals is unresolved and is for Matt to decide. This text makes no choice, and the
+question adds no blocker to review, a documentation commit or a push. The December and January windows are
+indicative only.
 
 ### Phase 2 · Dec 19–23, 2026 · Release the daily view
+
+This phase is a planning target. It starts only after the later handoff gives a real job to watch and after
+its own design reviews and approvals. It is not release 1.
 
 1. Add authorized start and field-complete controls using the existing status and outbox architecture
    where applicable. Coordinate the [Calendar
@@ -121,15 +263,19 @@ each gap. Status applies to the affected figure or action.
 
 | State | What to check | Action and evidence |
 | --- | --- | --- |
-| Stop | Unverified financial access, ambiguous job identity, or duplicate risk on scheduling or import. | Block sensitive entry or the affected write. Use an approved restricted record, confirm access or resolve IDs and document the retry result. |
+| Stop | Unverified financial access, ambiguous job identity, or duplicate risk on scheduling or import. | Block sensitive entry or the affected write. Use the restricted record once designated, confirm access or resolve IDs and document the retry result. |
 | Stop | A worked shift has missing hours, a rostered shift is unexplained or partial, or remaining work is unknown. | Withhold a firm forecast. Show the last complete work date and the gap. Confirm the dated roster and shifts with the foreman. A blank stays unknown. A Tuesday edit cannot clear missing Wednesday hours. |
 | Warn | Firm projected hours exceed the approved budget, or confirmed hours plus known nonoverlapping future shifts already exceed it with gaps outstanding. A schedule extension changes remaining work, an addition awaits approval, or a source is provisional, late or unmatched. | Show the expected effect and source date. Label an overrun with gaps as provisional, list the missing inputs and keep the firm forecast stopped. Dane confirms planned shifts and Matt checks approvals or matches the source. Show obligations and incomplete inputs through reconciliation. |
 | Clear | Expected shifts have checked hours or a documented off-day outcome, source entries are matched or traced to a checked fallback, approvals are on file, and the forecast basis is explicit. | Save the dated result and evidence. Corrections return to the worked date with a source reference and audit trail. |
 
 ### Phase 3 · Dec 24, 2026–Jan 3, 2027 · Reconcile and close
 
-Matt checks Gusto hours against the roster on worked days, reconciles all paid hours including non-job
-time, and ties posted costs and billing to source evidence. Keep durable source and transaction
+This phase is a planning target that follows the later handoff and its approvals.
+
+Matt checks Gusto hours against the roster on worked days, reconciles all paid hours including other-job,
+non-job and uncoded time, and ties posted costs and billing to source evidence. Daily labor dollars stay
+provisional until payroll reconciles. Any one of Matt, Dane or Jackson may sign off the reconciliation once
+that function is enabled, and a later correction reopens it and needs a new sign-off. [Sign off](docs/work/scheduled-job-pilot.md#operator-checklist) only when all paid hours and payroll dollars reconcile, every correction has evidence and nothing remains unresolved. Keep durable source and transaction
 identifiers and link adjustments to their originals. Use the same match when a manual row later arrives
 by import. Keep the checked register until credits, refunds and uncoded transactions can be reconciled
 reliably. Match a GHL invoice to its Stripe payment, deduplicate deliveries, and keep invoice,
@@ -143,15 +289,20 @@ until Matt approves earned revenue, labor burden, overhead and shared-crew treat
 one crew and company totals to the books.
 
 Capture a dated Obsidian lesson with job number, evidence, who verified it, remaining uncertainty and
-the next site-walk question or bid decision. **Acceptance evidence.** Source-matched ledger with
+its destination, which is the next site-walk question, bid decision or field process step. Label each
+variance as an estimating miss, an execution or process issue, or unknown, and leave it unknown when
+the records do not prove the cause. **Acceptance evidence.** Source-matched ledger with
 corrections and open items, field-complete and reconciliation statuses, and a linked lesson. For holiday
 gaps, use the checked manual ledger and a labeled replay. Keep live proof pending until an actual
 closeout or correction occurs.
 
 ### Phase 4 · Jan 4–8, 2027 · Expand and automate the slowest verified handoff
 
+This phase is a planning target that follows the first reconciled job and its approvals.
+
 After the first job reconciles, add a second job or crew. Filter reporting by job, crew, company, status
-and dates. Separate activity in a period from lifetime totals for jobs active in that period. Count
+and dates. Label pilot totals as covering pilot records only. Separate activity in a period from
+lifetime totals for jobs active in that period. Count
 shared labor and costs once in the company total. Matt chooses the slowest measured handoff with a
 verified source and correction path. The app developer automates that one handoff and compares original,
 corrected and retried imports against the checked manual ledger. Continue manual entry or checked
@@ -163,11 +314,20 @@ Separate approved additions from unexplained variance and avoid speculative blam
 behind a correction and test it on a second job. Use direct Obsidian search first. GBrain is optional if
 a small comparison demonstrates faster retrieval or better results at equal accuracy.
 
+**Longer direction.** The longer direction is Slack conversations with agents that hold different
+responsibilities and draw on one shared body of approved job facts and verified field learning. They
+propose improvements for human verification. This states intent and grants no authority. No agent has
+access today, the gated read-only brief is the first test, and crew channel limits stay in force. Any
+further access or action needs Matt's approval and the required dual review.
+
 **Acceptance evidence.** Second job or crew, filter and allocation tie-outs, and a corrected import with
 zero added duplicates or a documented blocker. Continue the checked report if the connector stalls or
 keep brief evidence pending if data or permissions are unresolved.
 
 ### Phase 5 · Jan 9–12, 2027 · Decide what can roll out
+
+This phase is a planning target. Its dates slip with the gates before it, and release 1 is judged by its
+own scope readback, not by these tests.
 
 Matt reviews each result as **verified live**, **demonstrated by replay**, or **pending**. Assign an
 owner and review date to each pending payroll, closeout, live warning, comparable bid or brief. Review
@@ -179,12 +339,12 @@ the following proposed evidence:
   response. Replay the case if live conditions have yet to produce one.
 - Tie hours, charges, billing, collections and corrections to source IDs. Prove retry and manual/import
   deduplication, shared-crew allocation, and period versus lifetime totals.
-- Have Jackson use a verified lesson on the next comparable bid and record what changed. Compare
-  absolute percentage errors across comparable work over time. Repeated evidence can support a
+- Have Jackson use a verified lesson on the next comparable bid, or Dane use it in a field process,
+  and record what changed and the next result. Compare absolute percentage errors across comparable work over time. Repeated evidence can support a
   calculator proposal with sample bids, versioned GitHub tests and approvals. Preserve each bid's
   formula version and the accepted baseline. Track the second-job AI correction test independently.
 - Continue the manually checked workflow where evidence remains pending. Complete 30 days of actual live
-  use beginning at the first real entry, even if that extends beyond January 12. Full rollout requires
+  use beginning at the first real entry (the unresolved question under the later handoff evidence above), even if that extends beyond January 12. Full rollout requires
   daily coverage across active jobs, reconciled job, crew and company figures, and evidence of lessons
   reused on later bids.
 
@@ -196,21 +356,23 @@ policy](CLAUDE.md#standing-instructions) and [agent workflow](docs/development/a
 
 | Phase | Sensitive work |
 | --- | --- |
-| 1 · Baseline | Authentication and financial permissions, labor and payroll attribution, and any change to scheduling identity or its database constraints. |
+| 1 · Baseline | Authentication and financial permissions, migrations and data integrity for the access change, labor and payroll attribution, and any change to scheduling identity or its database constraints. The pilot access plan sets the gates and reviews for the access work. |
 | 2 · Daily view | Budget revisions and approval permissions, Calendar handler and database changes, labor forecasts and daily history integrity. |
 | 3 · Reconcile | Payroll and labor correction, invoice and payment reconciliation, and changes to financial calculations or ledger integrity. |
 | 4 · Expand | Selected import and its deduplication and correction path, any financial reporting or allocation calculations, and AI access and permissions. |
 | 5 · Evaluate | Any proposed automated estimating formula change, with reviews of the design and implementation before it reaches future bids. |
 
-Dates are targets. Wait for the applicable reviews and approvals before coding or releasing each
-change. While a gate is pending, use the approved restricted manual register for provisional figures.
+Dates are historical planning targets. Wait for the applicable reviews and approvals before coding or
+releasing each change. While a gate is pending, real figures wait. Provisional figures go in the
+restricted manual register only once Matt designates it and the later handoff has reached worked shifts.
 Hold publication of affected totals and keep agent access disabled until approved.
 
-- **Baseline.** Access and permissions implementation owns auth policies and sensitive entry points. In
-  parallel Jackson owns the bid and GHL test checklist, Dane owns roster and Calendar evidence, and Matt
-  owns the restricted financial register and source checks. Real financial entry in the app waits for
-  access verification. The accepted bid precedes scheduling, and the job number precedes live job-coded
-  records.
+- **Baseline.** Access and permissions implementation owns auth policies and sensitive entry points, with
+  its tasks, owners and verifiers set in the pilot access plan. In parallel Jackson owns the release 1 bid
+  and Fillout comparison. Dane owns roster and Calendar evidence and Matt owns the source checks, both in
+  the later handoff. The restricted financial register's secure location and owner are not yet identified.
+  Real financial entry in the app waits for access verification. In the later handoff the accepted bid
+  precedes scheduling, and the job number precedes live job-coded records.
 - **Daily release.** Agree the job/date, roster, approval, source ID and daily-result interfaces first.
   Then run disjoint lanes for status/Calendar backend, ledger/approval and source mapping, forecast and
   daily history, and dashboard presentation. Assign exact paths at kickoff and give shared schema and
@@ -258,6 +420,9 @@ vendor assignments and launch gates, use the December 14 implementation plan abo
 > move.** See `DISCOVERY_2026-07-31.md` §7.
 
 ## ⚠️ AMENDED 2026-08-18 — Profitability Program v2 ratified
+
+> **Historical for the pilot.** The December 14 plan above supersedes the direct Stripe and BILL routes
+> in this block as the primary pilot paths.
 
 Matt reconciled two Codex-authored program documents against this plan and ratified the result.
 **The canonical implementation program for the profitability build is now
@@ -341,6 +506,9 @@ deployment stays network-open for `/estimates`, while `/jobs/*` now
 requires an active owner session).
 
 ## AMENDED 2026-09-02 — adoption checkpoint RULED; estimate builder redesign APPROVED and builds first
+
+> **Historical.** The December 14 plan above supersedes this block's 8b scope, its BILL-then-time
+> automation order and its dormant owner-auth stance. Its adoption findings stay as history.
 
 Session 16 (docs-only) assessed the whole build against this plan's scope. Finding: ~half the v2
 program is live and **none of it is in use** — 0 real estimates in the app vs 64 real Fillout
@@ -953,6 +1121,9 @@ then this section is the only record that they were ever decided.
 no system tracks leads, and no record exists until an estimate does.
 
 ## Risks
+
+> **Historical.** These July 2026 risks use the retired 0–9 phase numbering. Use the readiness
+> checklist and dependencies above for current risks.
 
 - **Scope.** This is a genuine application build, not an integration. Phases 0–4 are the critical path; 5–9 deliver compounding value but the system is not useful until Phase 4 lands.
 - **Field adoption.** The loop's accuracy is capped by whether foremen clock in and code expenses. Mitigated by pre-populating the job, but it is behavior change for Nick and Alex.

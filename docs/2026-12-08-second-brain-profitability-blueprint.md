@@ -2,6 +2,8 @@
 
 Second brain and job profitability blueprint  |  December 8, 2026
 
+> **Reference only (2026-12-14).** This blueprint predates the December 14 direction. Current direction is in the [30-day roadmap](2026-12-14-profitability-roadmap.md), and the active plan is in [BUILD_PLAN.md](../BUILD_PLAN.md#30-day-implementation-plan). Agent access described below is not granted, and the [pilot access plan](work/2026-12-14-pilot-access-plan.md) gives agents no app, data or financial authority. See [Decisions that control rollout](2026-12-14-profitability-roadmap.md#decisions-that-control-rollout). Current status is in [current state](work/current-state.md).
+
 ## What we’re building
 
 Open a job on any workday and see what Lost Boys bid, what the crew has used through the latest daily update, and when Dane expects the job to finish. After closeout, use the same record to explain the difference and improve the next comparable bid.

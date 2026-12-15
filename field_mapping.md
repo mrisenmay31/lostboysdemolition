@@ -3,6 +3,8 @@ Generated: 2026-05-15
 Airtable Base: apptzp0IclCaAtOk2 · Jobs Table: tbl6WcLuLL0uUcpI1
 GHL Location: 1ukWctiuUqC2cAs88G4Z
 
+> **Reference note (2026-12-14).** The GHL field IDs here remain the authority for hard-coded custom fields. The Airtable field-add actions, the Airtable `Jobs` references and the stage table below are historical. Airtable and Fillout keep running in parallel under the [December 14 roadmap](docs/2026-12-14-profitability-roadmap.md), and adding an Airtable field is a Matt-only external write. The [pilot access plan](docs/work/2026-12-14-pilot-access-plan.md) holds GHL writes in Release 1. For the current 12-stage GHL pipeline, see [CLAUDE.md](CLAUDE.md#12-stage-ghl-pipeline) and the [GHL transition contract](docs/superpowers/plans/2026-08-18-live-job-profitability-health-dashboard-v2.md#ghl-transition-contract).
+
 ---
 
 ## Group 1 — Job Info

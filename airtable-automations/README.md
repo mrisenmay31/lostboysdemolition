@@ -15,6 +15,8 @@
 > **Do not delete this directory while `airtable-job-completed` is still the invoicing path.** It
 > is the only record of how invoice line items get built today.
 
+> **Reference note (2026-12-14).** Airtable and Fillout keep running in parallel under the [December 14 roadmap](../docs/2026-12-14-profitability-roadmap.md), so these scripts stay in service and the pilot changes none of them. The direct-Stripe replacement named above (Phase E) is historical for the pilot, and the pilot has GHL issue customer invoices through Stripe. Deletion needs Matt's per-item approval. The approved release plan is the [pilot access plan](../docs/work/2026-12-14-pilot-access-plan.md), and current status is in [current state](../docs/work/current-state.md).
+
 These scripts run **inside the Airtable UI**, not in this repo. They are stored here for
 version control and review only — editing a file here does not change the live automation.
 
