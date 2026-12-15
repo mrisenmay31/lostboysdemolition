@@ -137,9 +137,9 @@ its write persists that UUID with `authenticated` assurance. Today several canno
   the same transaction as every draft create, save, discard and promotion. Each row carries the draft id, the transition kind, the verified actor UUID with
   `authenticated` assurance and the name at the time, the draft's save stamp and state before and after, the request key, and for a promotion the
   resulting estimate id. It has no update or delete path, and a direct table write refuses by the same guard rule as the actor columns. This table is the
-  durable transactional proof of what happened. Matt's private record of each G8 authorization (its bid, the draft ids it names, their baseline stamps and
-  the transitions it allows) is the human evidence of what was authorized. Neither stands in for the other. Every repeat G7 and scope readback reconciles
-  one against the other (section 12), so a lost reply is recovered from both records and never by guessing or by rewriting history.
+  durable transactional proof of every draft write. Matt's private record of each G8 authorization is the independent human evidence of what was
+  authorized, with the contents the creation rule below sets. Neither stands in for the other. Every repeat G7 and scope readback reconciles one against
+  the other (section 12), so a lost reply is recovered from both records and never by guessing or by rewriting history.
 - **Paired assurance for E2 and J4 (T2, applied at G4).** Two existing actor columns get an explicit, durable assurance column beside them:
   `estimates.created_by` with proposed `created_by_assurance`, and `job_alerts.resolved_by` with proposed `resolved_by_assurance`. Each is nullable and
   accepts only `authenticated`. Null marks a legacy row. A CHECK requires a non-null actor whenever assurance is `authenticated`, and on alerts also a
@@ -147,8 +147,11 @@ its write persists that UUID with `authenticated` assurance. Today several canno
   no `created_by`, the one legacy estimate with a real `created_by` and no assurance, an open alert, and an alert resolved with no actor by the existing
   Calendar exception RPC. A guard trigger on each table refuses a new non-null actor or assurance unless the assurance is `authenticated` and the actor equals
   the verified actor the T2 RPC set for its own transaction. So neither a caller-supplied `created_by` (today's create RPC reads one from its payload) nor a
-  direct table write from the app can claim either column. The estimate immutability trigger is extended by CREATE OR REPLACE from its latest definition
-  to watch `created_by_assurance` as well as `created_by`, keeping every existing watched column and leaving the four mutable columns mutable. On alerts the
+  direct table write from the app can claim either column. The estimate immutability trigger is extended by CREATE OR REPLACE from its latest definition.
+  It explicitly enumerates and watches `created_by`, `created_by_assurance` and the four stored original-request columns (request key, draft binding
+  including its no-draft marker, submitted stamp and input digest), and keeps every existing watched column. Any change to one of them refuses, including
+  setting a null value on a legacy row, so legacy rows stay unchanged. The four mutable columns (`status`, `quoted_price`, `quote_override_reason`,
+  `job_number`) stay mutable. On alerts the
   guard also refuses any change to `resolved_at`, `resolved_by` or `resolved_by_assurance` once the row is resolved. No pricing column, formula or rate is
   touched.
 - **RPCs (T2).** Every write the pilot may open runs through a service-role-only RPC that takes the actor UUID. EXECUTE stays revoked from `public`, `anon`
@@ -160,23 +163,26 @@ its write persists that UUID with `authenticated` assurance. Today several canno
 - **Promotion is part of E2, in one T2 transaction.** The new-estimate form carries one client-generated request key from first render (no write on
   render). A resumed draft supplies the key stored on it. Save as draft persists the key on the draft, unique. E2 stores the key on the estimate, unique,
   with the original request beside it. That is the draft binding (the draft id, or an explicit marker that no draft was bound), the draft save stamp the
-  form submitted when a draft was bound, and a canonical digest of the create inputs after server normalization and validation. Save and create on one key
-  are serialized by one lock on the key itself, taken first in each transaction, even when no draft exists for the key yet. After the lock each
-  transaction re-reads the key's binding and decides as follows.
+  form submitted when a draft was bound, and a canonical digest of the caller-supplied creation inputs after deterministic normalization and validation.
+  The digest covers those inputs only, never rates, scope library values, other mutable server reference data or computed outputs, so a later rate or
+  library change cannot alter it. Save, discard and create on one key are serialized by one lock on the key itself, taken first in each transaction,
+  even when no draft exists for the key yet. After the lock each transaction re-reads the key's binding and decides as follows.
   - *Exact replay.* If an estimate already carries the key, E2 still requires fresh eligibility from the guard and from the RPC's own check. It then
     compares the request with the stored original. The draft binding (including its explicit absence), the submitted stamp and the input digest must match
     exactly, and the verified actor must be the original actor. Then it returns the stored estimate and writes nothing. It never recomputes, never reads
-    today's rates and never treats the draft's promoted state as a refusal, because that state is this same request's result. So a lost response recovers by
+    today's rates or scope library and never treats the draft's promoted state as a refusal, because that state is this same request's result. So a lost
+    response recovers by
     an exact retry while the authorization that made it is still open.
   - *Conflicting use.* The same key with any other binding, stamp, digest or actor refuses with zero writes. A different eligible user is refused even
-    with an otherwise exact request, because the database cannot see which people an authorization names. When the open authorization expressly names
-    that user for readback, the user reads the stored estimate through the ordinary read pages (R1), never through E2, and the original actor stays on
-    record.
+    with an otherwise exact request, because the database cannot see which people an authorization names. Any eligible user may still read the stored
+    estimate through the ordinary read pages (R1), which rest on the access guard alone and need no G8 naming. Such a read is neither an E2 call nor a
+    read-only completion, and the original actor stays on record.
   - *Bound draft.* If the key is bound to a draft and no estimate carries it, E2 requires that draft id, locks the draft and refuses unless the draft is
     live (not discarded, not promoted, no GHL identity in its payload) and its save stamp equals the one the form submitted.
   - *Unbound.* A draft id not bound to the key refuses. An unbound key with no draft id is a genuine fresh create.
   - A fresh or bound create writes the estimate from the server calculation and, for a draft, marks it promoted with the estimate id and the verified
-    actor and writes its promotion transition row, all in the same transaction. Unique constraints on the estimate's request key and on the draft's
+    actor and writes its promotion transition row, all in the same transaction. A fresh create stores the no-draft marker and no stamp and writes no
+    draft or transition row. Unique constraints on the estimate's request key and on the draft's
     promoted estimate back the lock, so concurrent submits produce at most one estimate. The loser then follows the same rules. It receives the stored
     result only for an exact replay and otherwise refuses with zero writes. No separate promotion call exists, and today's best-effort `markDraftPromoted`
     call is removed. No generic recovery write exists either. Recovery is an exact replay, a read, or a new authorization.
@@ -184,12 +190,25 @@ its write persists that UUID with `authenticated` assurance. Today several canno
   lock it refuses with zero writes when an estimate already carries the key, when the draft is discarded or promoted, or when the loaded stamp or its
   absence does not match the draft as it now stands. A save that finds no draft for the key creates one, records its creator and writes the create
   transition. So a save before a create binds the key and a later create without that draft id refuses, a create before a save leaves the save refused,
-  and a stale form refuses whichever call it makes.
+  and a stale form refuses whichever call it makes. Discard takes the same key lock and refuses with zero writes unless the draft is live, bound to that
+  key and still at the save stamp the form loaded. So a stale discard after a newer save leaves the draft and the transition record unchanged.
 - **What code enforces and what people enforce.** Code enforces at most one estimate per request key and per draft, exact-match replay, the save stamp
   chain and a transition row for every draft write, and it refuses a discarded, promoted, GHL-linked, stale or unbound draft. It cannot tell one bid or one
   authorization from another, so it cannot stop a person from starting a second fresh form for the same bid. The G8 authorization, its pre-work evidence
   and its scope readback enforce one bid, the named transitions and at most one E2 per bid (sections 12 and 13), and an extra row or transition stops the
   pilot.
+- **Proof of one authorized creation (the single rule for every scope readback, repeat G7 and completion).** Before an authorization's first write its
+  pre-work evidence records the intended bid, the authorized actor, the allowed scope and time window, the form's request key captured before submission,
+  and the ids and stamps of rows that already exist, such as a resumed draft's baseline. It never requires the id of a row not yet written. New ids are
+  reconciled afterwards from durable evidence. An E2 is proven in only one of two ways, each also matching that independent authorization evidence.
+  - *Fresh direct E2.* The immutable authenticated estimate alone, carrying the original key, the verified actor with `authenticated` assurance, the
+    no-draft marker, no submitted stamp, the submitted input digest and a creation time inside the window. It has no draft and no transition, and none
+    is required.
+  - *Promoted E2.* The same estimate values, except that it carries the original binding to the named draft and the submitted stamp in place of the
+    marker and the absent stamp, plus that draft's verified promotion transition naming the estimate, whose actor is the estimate's creator and whose
+    before-stamp is the submitted stamp.
+  Evidence that is missing, conflicting or ambiguous proves nothing. The readback stops and Matt decides. An exact retry, a partial draft resume and a
+  read-only completion stay distinct (section 13).
 - **History.** Older rows keep their legacy values (`selected_identity`, a name, or null, and null assurance on estimates and alerts) and are labeled
   legacy, never backfilled or rewritten. A draft's creator and creation provenance never change. Later saves and its promotion add transition rows and set
   only last saved by, the save stamp and the promotion columns. A discarded draft is soft-deleted and keeps its durable who-and-when record.
@@ -227,8 +246,8 @@ treated as possible until proven otherwise.
 
 | # | Operation | Effect | State | Condition |
 |---|---|---|---|---|
-| R1 | Read estimate and job list and detail pages, rates, scope library | Database reads | **Allowed** | No write on render. Job detail is **Held** until T5 removes the snapshot write from the render path. A page that calls an outside system at render is Held. |
-| E1 | Save as draft (explicit) and discard a draft | Local drafts table | **Allowed** in code once G4's attribution change persists the verified UUID (section 5), otherwise **Held**. Real use only under G8, for its single named bid, and otherwise held | The new-estimate form is available with its GHL prefill and search branches Held (E4). Promotion belongs to E2. Before G8 nobody enters real data in the form. A draft is written only by an explicit Save as draft. Autosave does not exist, is not in scope, and if added later needs its own review. Each save is stamp-checked, serialized with create on the request key and recorded as a transition (section 5). On a resumed draft only the saves the resume authorization names are current work. The app cannot tell one bid from another, so the G8 scope is enforced by the G8 authorization and checked by the G8 scope readback (section 13), not by a code switch. |
+| R1 | Read estimate and job list and detail pages, rates, scope library | Database reads | **Allowed** | No write on render. Ordinary reads rest on the guard alone, need no G8 naming and are never an E2 call or a read-only completion. Job detail is **Held** until T5 removes the snapshot write from the render path. A page that calls an outside system at render is Held. |
+| E1 | Save as draft (explicit) and discard a draft | Local drafts table | **Allowed** in code once G4's attribution change persists the verified UUID (section 5), otherwise **Held**. Real use only under G8, for its single named bid, and otherwise held | The new-estimate form is available with its GHL prefill and search branches Held (E4). Promotion belongs to E2. Before G8 nobody enters real data in the form. A draft is written only by an explicit Save as draft. Autosave does not exist, is not in scope, and if added later needs its own review. Each save and discard is stamp-checked, serialized with create under the request key lock and recorded as a transition (section 5). On a resumed draft only the saves the resume authorization names are current work. The app cannot tell one bid from another, so the G8 scope is enforced by the G8 authorization and checked by the G8 scope readback (section 13), not by a code switch. |
 | E2 | Create estimate, including draft promotion, with no GHL identity | Local rows and audit | **Allowed** in code once T2's RPC persists `created_by` as the verified UUID and `created_by_assurance` as `authenticated`, proven by pgTAP (section 11) and the catalog readback (section 12), otherwise **Held**. Real use only under G8: one estimate, for its single named bid | Create and promotion are one T2 transaction bound to the form's request key (section 5), with at most one estimate per key and per draft. A discarded, promoted, GHL-linked, stale or unbound draft refuses inside the write. An exact replay by the original actor returns the stored estimate with no recomputation and no writes, and any other use of the key refuses with zero writes. A read-only completion (section 13) makes no E2 call. The server recomputes total, labor hours, labor dollars and the stored rate snapshot with the unmodified calculator and server-loaded rates. Markup is an input, accepted exactly as the existing validation allows (section 4), with no new rule. A non-null quoted price or override reason is refused, not ignored. Line prices are accepted only as a split of the server total, under the existing one-cent check, and never set or move the total. A draft payload is never trusted for price. |
 | E3 | Create estimate with a GHL identity (GHL-first) | Links to GHL, may move a stage | **Held** | G9 |
 | E4 | New-estimate GHL prefill and contact search | Reads live GHL data | **Held** | G9. The form works without them. |
@@ -345,11 +364,11 @@ implies another.
 | **G1** | This plan accepted | Matt | Documents only. Matt also accepts or declines the proposed read-only completion route (section 13 step 4, and section 15 question 7). Declined or undecided means it does not exist |
 | **G2** | Read-only identity inventory | Matt approves. A named executor separate from implementers and reviewers (proposed Claude Sonnet 5.5, Matt confirms) runs it | Reads only. Ends when results reach Matt |
 | **G3** | Design and build | (a) UX/UI designs delivered into Paper and approved by Matt before any implementation. (b) Dual adversarial design review of this plan. (c) Matt's explicit build go | Local commits only. Nothing applied or deployed |
-| **G4** | Migration applied | Matt's go, named executor | The exact dual-reviewed SQL only: the role CHECK, the actor UUID and assurance columns with their CHECKs and guard triggers, the paired assurance columns on estimates and alerts with their CHECKs and guard triggers, the extended estimate immutability trigger, the request-key and single-promotion constraints, the estimate's stored original request (draft binding, submitted stamp, input digest), the key lock, the append-only draft transition record with its guard, and the attribution and predicate RPCs (section 5, T2). No pricing, formula or rate change |
+| **G4** | Migration applied | Matt's go, named executor | The exact dual-reviewed SQL only: the role CHECK, the actor UUID and assurance columns with their CHECKs and guard triggers, the paired assurance columns on estimates and alerts with their CHECKs and guard triggers, the extended estimate immutability trigger enumerating `created_by`, `created_by_assurance` and the four original-request columns, the request-key and single-promotion constraints, the estimate's stored original request (draft binding, submitted stamp, input digest of caller-supplied inputs only), the key lock shared by save, discard and create, the append-only draft transition record with its guard, and the attribution and predicate RPCs (section 5, T2). No pricing, formula or rate change |
 | **G5** | Enrollment | Matt only | Section 5 steps 2 to 5. Ends at the exact re-read |
 | **G6** | Restricted deploy | Matt's go, named executor | The exact reviewed commit, with the allowlist set from the re-read |
 | **G7** | Deployment verification (section 12), initial or repeat admission | Matt approves scope, and gives a separate go per person's sign-in | Repeat admission reconciles each row's creation and every later transition (section 12). Ends on the result in current-state |
-| **G8** | The one authorized local new estimate | Matt, per authorization. Each needs a passed G7 after the last change and after any earlier authorization | One authorization names a single bid and is one of four kinds (section 13). A **new** authorization covers its E1 drafts (explicit saves and discards), one E2 estimate (promotion included) and Jackson's comparable Fillout check. A **resume** names the same bid's verified live draft ids, their original bindings and baseline stamps, and exactly which E1 saves and which single E2 promotion it allows. A **read-only completion**, only if Matt accepted that route at G1, names the bid's one existing estimate and covers readback and the Fillout check with zero writes. A **replacement** is a different bid under its own separate go. Nothing beyond E1 and E2, so no alert, quote, presentation, acceptance, sign-off, scheduling, GHL, Calendar, Slack, Gusto or other external work. It does not carry to another bid, date or session. Ends with that authorization's scope readback, and release 1 ends when one passes with the bid's one E2 and its Fillout comparison |
+| **G8** | The one authorized local new estimate | Matt, per authorization. Each needs a passed G7 after the last change and after any earlier authorization | One authorization names a single bid and is one of four kinds (section 13). Each records its pre-work evidence by the creation rule (section 5) before its first write. A **new** authorization covers its E1 drafts (explicit saves and discards), one E2 estimate (promotion included) and Jackson's comparable Fillout check. A **resume** names the same bid's verified live draft ids, their original bindings and baseline stamps, and exactly which E1 saves and which single E2 promotion it allows. A **read-only completion**, only if Matt accepted that route at G1, names the bid's one existing estimate, proven by the creation rule (section 5) whether it was a fresh direct or a promoted E2, and covers readback and the Fillout check with zero writes. A **replacement** is a different bid under its own separate go. Nothing beyond E1 and E2, so no alert, quote, presentation, acceptance, sign-off, scheduling, GHL, Calendar, Slack, Gusto or other external work. It does not carry to another bid, date or session. Ends with that authorization's scope readback, and release 1 ends when one passes with the bid's one E2 and its Fillout comparison |
 | **G9** | The later handoff: quote, presentation and acceptance, booking, actuals, reconciliation, and any live effect | A separate later design, dual review and Matt's go per grant | Section 8. Not opened, implied or pre-authorized by G1 to G8 |
 
 ## 10. Tasks
@@ -365,12 +384,12 @@ input, formula, rate or financial calculation.
 |---|---|---|---|---|
 | D0 UX/UI for Matt's review in Paper: no-access page, sign-in flow, the held and denied states, the register entry points | Paper file only. No repo path | Named by the advisor | Matt | After G1, before any implementation (G3) |
 | T1 Contract | `web/src/lib/access/` (non-test), `web/src/lib/workforce/` | GPT-6.2 Sol | Claude Sonnet 5.5 | First, alone |
-| T2 Role, attribution and predicate migration, and pgTAP | new files in `supabase/migrations/` for the role CHECK, the actor UUID and assurance columns, CHECKs and guard triggers on drafts and presentations (immutable creator, discard, promotion and presenter actors, separate last saved by), the paired `created_by_assurance` and `resolved_by_assurance` columns with their CHECKs and guard triggers, the extended estimate immutability trigger, the request-key and single-promotion unique constraints, the estimate's stored original request (draft binding or its explicit absence, submitted stamp, canonical input digest), the key lock shared by save and create, the append-only draft transition table with its guard, and the service-role-only RPCs for stamp-checked draft save and discard, estimate create with in-transaction draft promotion and exact-replay comparison (section 5), presentation, acceptance and reversal, and category-overrun alert resolution, which stays Held in release 1 (actor UUID, eligibility check and in-write predicates, section 5 and 6), plus `supabase/tests/workforce_staff_role_test.sql` and `supabase/tests/pilot_attribution_predicates_test.sql` | GPT-6.2 Sol | Claude Sonnet 5.5 | With T1 once the role name and RPC signatures are frozen |
+| T2 Role, attribution and predicate migration, and pgTAP | new files in `supabase/migrations/` for the role CHECK, the actor UUID and assurance columns, CHECKs and guard triggers on drafts and presentations (immutable creator, discard, promotion and presenter actors, separate last saved by), the paired `created_by_assurance` and `resolved_by_assurance` columns with their CHECKs and guard triggers, the extended estimate immutability trigger enumerating `created_by`, `created_by_assurance` and the four original-request columns, the request-key and single-promotion unique constraints, the estimate's stored original request (draft binding or its explicit absence, submitted stamp, canonical digest of caller-supplied inputs only), the key lock shared by save, discard and create, the append-only draft transition table with its guard, and the service-role-only RPCs for stamp-checked draft save and discard, estimate create with in-transaction draft promotion and exact-replay comparison (section 5), presentation, acceptance and reversal, and category-overrun alert resolution, which stays Held in release 1 (actor UUID, eligibility check and in-write predicates, section 5 and 6), plus `supabase/tests/workforce_staff_role_test.sql` and `supabase/tests/pilot_attribution_predicates_test.sql` | GPT-6.2 Sol | Claude Sonnet 5.5 | With T1 once the role name and RPC signatures are frozen |
 | T3 Shell and auth flow | `web/src/proxy.ts`, `web/src/lib/supabase/proxyDecision.ts`, `web/src/app/(app)/layout.tsx`, `web/src/app/(app)/page.tsx`, `web/src/app/(app)/jobs/layout.tsx`, `web/src/app/(app)/estimates/layout.tsx`, `web/src/app/(app)/EstimatorChip.tsx`, `web/src/app/auth/`, `web/src/lib/estimator.ts` (deleted only after T4 and T5 land) | Claude Sonnet 5.5 | GPT-6.2 Sol | T4, T5 |
-| T4 Estimates | `web/src/app/(app)/estimates/` except its layout, `web/src/lib/estimates/` including `commercialLifecycle.ts`, `web/src/lib/ghl/`. Callers move to T2's RPCs with the verified Auth UUID on every path including drafts, create, status and correction; the form's request key and loaded save stamp (or its explicit absence) sent on save and create, an exact replay shown as the stored estimate and any refusal shown with no retry loop, and the separate post-create promotion call removed; legacy history preserved; quoted price and override reason refused on create; markup handled exactly as today; E3 to E6 held; E7 held; E8 to E10 denied; GHL serializers unreachable from any allowed path | GPT-6.2 Sol | Claude Sonnet 5.5 | T3, T5 |
+| T4 Estimates | `web/src/app/(app)/estimates/` except its layout, `web/src/lib/estimates/` including `commercialLifecycle.ts`, `web/src/lib/ghl/`. Callers move to T2's RPCs with the verified Auth UUID on every path including drafts, create, status and correction; the form's request key and loaded save stamp (or its explicit absence) sent on save, discard and create, an exact replay shown as the stored estimate and any refusal shown with no retry loop, and the separate post-create promotion call removed; legacy history preserved; quoted price and override reason refused on create; markup handled exactly as today; E3 to E6 held; E7 held; E8 to E10 denied; GHL serializers unreachable from any allowed path | GPT-6.2 Sol | Claude Sonnet 5.5 | T3, T5 |
 | T5 Jobs, snapshot and dispatcher boundary | `web/src/app/(app)/jobs/` except its layout, `web/src/lib/jobs/` (including the snapshot write, `scheduleActions.ts`, `exceptionActions.ts`, `alertActions.ts` moved to T2's alert RPC and kept Held), `web/src/lib/ledger/`, `web/src/lib/forecasts/`. No edge-function change | GPT-6.2 Sol | Claude Sonnet 5.5 | T3, T4 |
 | T6 Proof suites | `web/src/lib/access/__tests__/` | Claude Sonnet 5.5 | GPT-6.2 Sol | After T3 to T5 |
-| T7 Runbooks for G2 and G7 (initial and repeat admission, with the chain reconciliation and replay cases in section 12) | `docs/runbooks/` new page only | Claude Haiku 5.5 | GPT-6.2 Sol | With T6 |
+| T7 Runbooks for G2 and G7 (initial and repeat admission, the chain reconciliation, the replay cases in section 12, and lost-confirmation proof for both a fresh direct and a promoted E2 under the section 5 creation rule) | `docs/runbooks/` new page only | Claude Haiku 5.5 | GPT-6.2 Sol | With T6 |
 | T8 Close | `docs/work/current-state.md`, `BUILD_LOG.md` | Claude Haiku 5.5, one writer | Claude Sonnet 5.5 | Last |
 
 Each lane runs only its own directory's tests while siblings are active. One independent verifier runs the full suites once at the end, including the golden
@@ -397,9 +416,12 @@ This proves reviewed code and not the deployed environment, which section 12 che
   `finance_staff` profile refuses. No protected action accepts an actor argument. A payload actor, a direct table write of any actor column, and a change
   to a set creator, discard, promotion or presenter actor each refuse with zero writes. A verified save by a second user updates last saved by and leaves
   the creator unchanged. Legacy rows are byte-identical before and after.
-- **Promotion, replay and serialization (pgTAP and action tests).** A fresh create with an unbound key makes one estimate. An exact retry by the original
-  actor, including after a lost response and after a rate changes, returns that estimate with zero new rows and no recomputation, and the draft's promoted
-  state does not refuse it. Each of these refuses with zero writes. The same key with a different input digest, a different draft binding (a draft where
+- **Promotion, replay and serialization (pgTAP and action tests).** A fresh create with an unbound key makes one estimate carrying the key, the no-draft
+  marker, no stamp, the input digest, the verified actor with `authenticated` assurance and its creation time, and writes no draft or transition row. A
+  promoted create carries the binding and submitted stamp, and its promotion transition names the estimate. An exact retry by the original actor,
+  including after a lost response and after a rate or scope library change, returns that estimate with zero new rows, no recomputation and an unchanged
+  digest, and the draft's promoted state does not refuse it. Each of these refuses with zero writes. The same key with a different input digest, a
+  different draft binding (a draft where
   none was bound, none where one was bound, or another draft), a different submitted stamp, or a different eligible actor even with an otherwise exact
   request. A discarded, GHL-linked or stale draft, or a promoted draft where the request is not an exact replay. A key bound to a draft submitted without
   its draft id, and a draft id bound to another key. After a different actor's refusal the stored estimate still reads through R1 with its original
@@ -407,7 +429,9 @@ This proves reviewed code and not the deployed environment, which section 12 che
   signed-out or ineligible caller is denied by the guard before any comparison. Concurrent submits with one key, or for one draft, produce one estimate,
   and the loser receives the stored result only for an exact replay and otherwise refuses with zero writes. Save and create racing on a key with no draft
   yet resolve in either order to one outcome and never to both a new draft and an estimate on that key. Save first binds the key and the create without
-  its draft id refuses. Create first leaves the save refused. A save with a stale stamp, or with no stamp when a draft now exists, refuses. Promotion and
+  its draft id refuses. Create first leaves the save refused. A save with a stale stamp, or with no stamp when a draft now exists, refuses. A discard
+  with a stale stamp after a newer save, or of a promoted, discarded or differently bound draft, refuses and leaves the draft and the transition record
+  unchanged. Promotion and
   create commit or roll back together. A source scan fails if any separate promotion call, or any recovery write outside these RPCs, remains.
 - **Transition record (pgTAP).** Every draft create, save, discard and promotion writes exactly one transition row in its own transaction, with the
   verified actor, before and after stamps and states, and for a promotion the resulting estimate. A rolled-back write leaves none. A direct insert,
@@ -417,7 +441,9 @@ This proves reviewed code and not the deployed environment, which section 12 che
 - **Paired assurance (pgTAP).** Positive: an E2 create and, as a future-design test only, a category-overrun resolution through the T2 RPCs store the
   fixture UUID with `authenticated`.
   Negative, each refusing with zero writes: an `authenticated` row with a null actor, a payload `created_by`, an actor that differs from the RPC's verified
-  actor, an ineligible UUID, a direct update of `created_by` or `created_by_assurance`, and a change to a resolved alert's `resolved_at`, `resolved_by` or
+  actor, an ineligible UUID, a direct update, one column at a time, of `created_by`, `created_by_assurance`, the request key, the draft binding or its
+  no-draft marker, the submitted stamp or the input digest, on a new row and on a legacy row (including setting a null value), and a change to a resolved
+  alert's `resolved_at`, `resolved_by` or
   `resolved_by_assurance`. Legacy states still pass: an estimate created by the existing create RPC with a null `created_by`, a legacy fixture seeded before
   the migration with a real actor and no assurance reading back unchanged and labeled legacy, and the Calendar exception RPC still resolving its alert with
   no actor. The four mutable estimate columns still update, and the existing pgTAP suites run unchanged and stay green. A source scan fails if app code
@@ -441,8 +467,10 @@ Matt's approval of the scope. Reads only, except the per-person sign-in in step 
 1. **Release identity.** A platform readback shows the live deployment is the reviewed commit. A catalog readback of the live database compares each
    deployed function definition, CHECK constraint, column and EXECUTE grant from G4 with the reviewed SQL itself. That explicitly includes the paired
    `created_by_assurance` and `resolved_by_assurance` columns and their CHECKs, both guard triggers with their functions, the extended estimate immutability
-   function with its trigger binding, the draft and presentation actor guards, the request-key and single-promotion constraints, the estimate's stored
-   original request columns, the draft transition table with its guard, and the draft save, E2 (with promotion, the key lock and the replay comparison)
+   function with its enumerated watched columns (`created_by`, `created_by_assurance` and the four original-request columns), the four mutable columns
+   left out, and its trigger binding, the draft and presentation actor guards, the request-key and single-promotion constraints, the estimate's stored
+   original request columns, the draft transition table with its guard, and the draft save and discard, E2 (with promotion, the key lock and the replay
+   comparison)
    and J4 RPC bodies. A migration filename, version or history row is not proof.
 2. **Every address.** List the production domain, platform addresses, aliases and older deployments that respond. Record for each whether it runs guarded or
    older code. Any reachable open build is closed or protected before G8, which is a separate live change with its own go.
@@ -466,15 +494,17 @@ whether work was lost or removed.
 - *Initial* (no G8 authorization has ever issued): drafts and estimates carrying `authenticated` attribution must number zero.
 - *Repeat* (every G7 after any G8 authorization issued, including after a rollback, a redeploy, or before a resume or replacement): before each G8
   authorization's first write, the executor records privately, read-only, the ids, states, actors and stamps of every authenticated draft and estimate,
-  and the transition record, as that authorization's pre-work evidence, held by Matt. The repeat readback reads every such row now, with the estimate
+  and the transition record, as that authorization's pre-work evidence, held by Matt beside the intent items the creation rule lists (section 5). No
+  future row id is required. The repeat readback reads every such row now, with the estimate
   mutation audit, the draft
   promotion and discard records and every transition row. It reconciles the chain, never one approval for a whole mutable row. Each row's creation
-  must match exactly one authorization's evidence or scope readback. Each later transition must match an allowance named by the authorization it falls
+  must match exactly one authorization under that rule. Each later transition must match an allowance named by the authorization it falls
   in, with its before-stamp equal to the baseline that authorization named or to the after-stamp of the transition before it. There must be no extra
   row or transition, no changed immutable value, no missing row and no weakened control (step 1). Rows the authorizations never touched must be
   unchanged. A row or transition written after the last evidence and before a post-write readback (a lost response, or work before a rollback) is
-  admitted only when the durable transaction proof shows it and Matt's private record shows the authorization that allowed it, matched by ids, actor and
-  stamps. Neither record admits it alone, and it is never assumed. Retained rows stay as history and are current work of a later authorization only for
+  admitted only when its durable proof (the immutable estimate for a fresh direct E2, and the transition rows for drafts and promotion) and Matt's
+  private record agree under that rule, matched by bid, actor, key, window and any baseline ids and stamps. Neither record admits it alone, and it is
+  never assumed. Retained rows stay as history and are current work of a later authorization only for
   the transitions it names.
 - *Replay cases*, each required in the T7 runbook.
   - *Drafts only.* The partial drafts are retained. Resuming needs a resume authorization naming each draft, its original binding and its baseline
@@ -484,11 +514,16 @@ whether work was lost or removed.
     B's save and promotion reconcile to the resume with an unbroken stamp chain from its named baseline, and the estimate's creator is B. Any save,
     discard or promotion on D outside the resume's named allowances, including one between the two authorizations, stops.
   - *After E2.* The estimate and its promoted draft are retained, and any further E2 for that bid stops.
+  - *Nothing to resume.* No saves, or only discarded drafts, and no estimate. The bid stops or is replaced (section 13).
   - *Lost E2 confirmation.* While the authorization is open, the original actor's exact retry returns the stored estimate. Once it has ended, the only
-    route is a read-only completion if Matt accepted that route, and otherwise the bid stops (section 13).
+    route is a read-only completion if Matt accepted that route, and otherwise the bid stops (section 13). The runbook covers both proofs of the
+    creation rule (section 5). For a fresh direct E2 the estimate alone, with the no-draft marker and no stamp, matches the evidence and no draft or
+    transition exists. For a promoted E2 the binding, submitted stamp and promotion transition also match. Missing, conflicting or ambiguous evidence
+    in either case stops.
   - *Replacement with retained history.* The earlier rows stay attributed to their authorization, the new evidence lists them, and the new scope
     readback counts only rows and transitions after it.
-  - *Tampering.* A changed actor or stamp, a missing row, a promoted draft without its estimate, an estimate whose binding, draft or actor does not
+  - *Tampering.* A changed actor, assurance, stamp or original-request value, a missing row, a promoted draft without its estimate, an estimate whose
+    binding, draft or actor does not
     match, a transition row that breaks the stamp chain or matches no named allowance, or an unexplained mutation audit row stops.
 - Any conflict or uncertainty stops, G8 stays closed, and Matt reconciles. Nothing is rewritten or deleted to make a readback pass.
 
@@ -502,32 +537,41 @@ repeat mode once any G8 authorization has issued. A failed or missing check keep
 **Release 1, after G8. This is the whole of release 1's pilot.**
 1. Matt confirms the pilot bid. It is fresh, unscheduled and not excluded (section 6). No prior job record, Gusto project or app estimate exists for it,
    except the one estimate a read-only completion names (step 4). Estimate 1431 is excluded. The pre-work evidence for this authorization is recorded
-   (section 12) before any write.
+   (sections 5 and 12) before any write.
 2. Jackson builds it once in the app (any E1 drafts, saved explicitly, then one E2 estimate that promotes the draft in the same transaction, with any
    markup the existing validation accepts) and once in Fillout. Compare total, person-hours and labor dollars. Label any variance from evidence and
    otherwise unknown. Fillout is never adopted automatically and no price moves. This comparison is required. No other bid gets a real draft or estimate
    under this authorization. Under a resume, only the saves and the promotion it names run. Under a read-only completion, only the comparison runs.
 3. **Scope readback.** A named executor reads, read-only from the database, every draft and estimate carrying `authenticated` attribution, every
    transition row and the mutation audit. Matt confirms privately that every row and transition absent from the pre-work evidence belongs to the named
-   bid and to a transition this authorization allowed, that exactly one E2 estimate exists for the bid (or none, with the drafts recorded as partial
+   bid and to a transition this authorization allowed, that exactly one E2 estimate exists for the bid, proven by the creation rule in section 5 (or none,
+   with the drafts recorded as partial
    under step 4), and that every retained row is unchanged except by the transitions this authorization named. A read-only completion passes only with
    no new row or transition at all. Any other row or transition stops the pilot and goes to Matt. Nothing is deleted or rewritten, and that row is
    excluded. No step of the run, readback or recovery writes any alert (J4 stays Held). The readback calls no GHL, Calendar, Slack or Gusto, and the
    offline proof (section 11) shows E1 and E2 make no outside call.
 4. **After an authorization ends.** If it ends before its E2 (partial drafts), with an uncertain result, or across a rollback, nothing continues on it.
-   An exact retry of a lost response belongs to the open authorization only (section 5) and never runs after it ends. Matt may then issue one new scoped
+   An exact retry of a lost response belongs to the open authorization only (section 5) and never runs after it ends. A resume continues live drafts of
+   a bid that has no estimate. A read-only completion writes nothing for a bid whose one estimate exists. The three never stand in for one another.
+   Matt may then issue one new scoped
    G8 authorization, after a passed repeat G7, of one of these kinds. No permission is implied by an earlier authorization.
    - *Resume.* The same bid, which has no estimate yet. It names the verified live draft ids, their original bindings, their baseline stamps, and exactly
      which E1 saves and which single E2 promotion it allows. Only those transitions are current work. Each draft keeps its creator, its creation
      provenance and its history. Resuming never makes a second E2 for a bid that already has one.
    - *Read-only completion (proposed for Matt's decision at G1, no authority until he accepts it).* For an E2 whose confirmation was lost after its
-     authorization ended. The repeat G7 must first prove exactly one committed estimate on that bid, made by an authorized create or promotion whose key,
-     draft binding, submitted stamp, actor and transition row match the earlier authorization's evidence and Matt's original approval. A fresh
-     completion-only go may then name only that estimate. It grants readback and the same Fillout comparison, with zero writes, no E1 or E2 and no
+     authorization ended, whether it was a fresh direct E2 or a promoted E2. The repeat G7 must first prove exactly one committed estimate on that bid
+     by the creation rule (section 5), matching the earlier authorization's evidence and Matt's original approval. A fresh direct E2 needs no draft or
+     transition. A promoted E2 also needs its binding, submitted stamp and promotion transition. Evidence that is missing, conflicting or ambiguous
+     stops the bid. A new scoped completion-only go may then name only that estimate. It grants readback and the same Fillout comparison, with zero
+     writes, no E1 or E2 and no
      second bid, and its scope readback verifies at close that the baseline is unchanged. It is a narrow, explicit exception to two rules only, that no
      app estimate already exists for the bid (step 1) and that each authorization makes its own one E2. Every other eligibility condition still
      applies. If anything is uncertain, the bid is no longer eligible, or Matt declines, the bid stops.
    - *Replacement.* A different bid, by a separate go. The earlier rows stay retained history and are never admitted as current.
+
+   If an authorization ends with no estimate and no live draft (no saves, or only discarded drafts), nothing remains to resume or complete. The bid
+   stops, and continuing needs a replacement under a separate go. Restarting the same bid instead is a DEFERRED decision (section 15, question 8). This
+   plan neither authorizes it nor adds a grant kind for it.
 5. Release 1 ends when a scope readback passes with the bid's one E2 and its Fillout comparison, under the authorization that made the E2 or under a read-only
    completion. The app records no quote, presentation, acceptance, booking, job number, actuals or payroll for this bid.
 
@@ -569,3 +613,6 @@ shifts and actuals, then reconciliation of all paid hours and dollars, with any 
    applies before any booking commits. After an app booking commits, a conflict is reconciled by read back first (section 8).
 7. Accept or decline the proposed read-only completion route (section 13, step 4) as part of accepting this plan at G1? Until Matt accepts it, a lost E2
    confirmation found after its authorization ended stops the bid, and continuing needs a replacement under a separate go.
+8. DEFERRED. Same-bid restart. When an authorization ends with no estimate and no live draft (no saves, or only discarded drafts), this plan stops the
+   bid and continuing needs a replacement. Matt may consider at G1 whether the same bid could restart instead. Nothing here authorizes that or adds a
+   grant kind for it.
