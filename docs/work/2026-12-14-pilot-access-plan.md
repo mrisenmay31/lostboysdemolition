@@ -38,9 +38,10 @@ exact environment or record and end condition, and it does not carry to another 
 - Matt, Dane and Jackson are equal. Each may see full financial detail including payroll dollars and margins, enter and correct actual costs and revenue,
   and sign off labor-to-payroll reconciliation. Any one of the three may sign off. Holding a right does not open a function: each right is exercised only
   through a function that section 6 or the register (section 7) has opened, and in release 1 none of the actuals or reconciliation functions is open.
-- Official workflow stays manual until a gate says otherwise. The first real records in the app are the G8 drafts (autosave included) and the one local
-  new estimate, all for the single bid G8 names. No real draft exists before G8. Real costs, revenue and payroll enter nothing before the G9 handoff opens
-  them.
+- Official workflow stays manual until a gate says otherwise. The first real records in the app are the G8 drafts (saved explicitly) and the one local
+  new estimate, all for the single bid G8 names. No real draft exists before G8. Each G8 authorization covers one named bid only. Records from an earlier
+  authorization are retained history and are never admitted as current work of a later one (section 13). Real costs, revenue and payroll enter nothing
+  before the G9 handoff opens them.
 - Nothing decided or checked establishes who holds an Auth user or workforce profile. The identity inventory (G2) settles that first.
 
 | Authority | Who holds it in release 1 | Notes |
@@ -79,6 +80,7 @@ exact environment or record and end condition, and it does not carry to another 
 | Create recomputes server-side with the golden-tested calculator and server-loaded rates, then stores the rate snapshot. A client quoted price is accepted when an override reason accompanies it. Line prices must sum to the quoted price or the calculated total to within one cent | `web/src/lib/estimates/repo.ts:214`, `:216`, `:244` to `:255` |
 | Markup is accepted as any finite number of zero or more. The 15% floor is a warning in the builder, not a server rule | `web/src/lib/estimates/validate.ts:137`, `web/src/app/(app)/estimates/_components/StickyTotalBar.tsx:53` |
 | Drafts record a name only (`created_by_name`), on save and on discard | `supabase/migrations/20260903120000_estimate_redesign_schema.sql:401`, `web/src/lib/estimates/drafts.ts:163`, `:294` |
+| A draft is written only by an explicit Save as draft. There is no autosave. Promotion is a separate best-effort call after the estimate is created, and the draft id is optional, so a create can proceed without it and a failed promotion leaves a live draft | `web/src/app/(app)/estimates/actions.ts:107` to `:121`, `:142`, `:170`, `:197` |
 | Presentation writes the table directly with `presented_via` fixed to `ghl`, a name only and `selected_identity` assurance. Acceptance has an Auth id column, but the app sends `selected_identity` | `web/src/lib/estimates/commercialLifecycle.ts:546` to `:551`, `:697`, `supabase/migrations/20260819161000_estimate_commercial_lifecycle.sql:89` |
 | Resolving an alert is a direct table update by id with no check of the alert's kind and no actor id (`resolved_by` is never set) | `web/src/lib/jobs/alertActions.ts:93` to `:118` |
 
@@ -125,7 +127,10 @@ fallback, and no protected action takes an actor id or name as an argument, so a
 its write persists that UUID with `authenticated` assurance. Today several cannot (section 4), so persistence is planned, not assumed:
 - **Schema (T2, applied at G4).** Nullable actor UUID columns referencing `auth.users`, plus an assurance column where none exists, on drafts (created,
   last saved, discarded and promoted by) and presentations (presented by). A SQL CHECK on each table requires a non-null UUID whenever assurance is
-  `authenticated`, so no new row can claim it without one. Existing rows are untouched.
+  `authenticated`, so no new row can claim it without one. A guard trigger on each table accepts an actor value only from the T2 RPC's verified actor for
+  its own transaction, the same rule as the paired columns below, so a payload or direct table write cannot claim one. The creator, discard, promotion and
+  presentation actors are immutable once set. Last saved by is a separate column that only a verified save updates, and it never overwrites the creator.
+  Existing rows are untouched.
 - **Paired assurance for E2 and J4 (T2, applied at G4).** Two existing actor columns get an explicit, durable assurance column beside them:
   `estimates.created_by` with proposed `created_by_assurance`, and `job_alerts.resolved_by` with proposed `resolved_by_assurance`. Each is nullable and
   accepts only `authenticated`. Null marks a legacy row. A CHECK requires a non-null actor whenever assurance is `authenticated`, and on alerts also a
@@ -138,10 +143,23 @@ its write persists that UUID with `authenticated` assurance. Today several canno
   guard also refuses any change to `resolved_at`, `resolved_by` or `resolved_by_assurance` once the row is resolved. No pricing column, formula or rate is
   touched.
 - **RPCs (T2).** Every write the pilot may open runs through a service-role-only RPC that takes the actor UUID. EXECUTE stays revoked from `public`, `anon`
-  and `authenticated`. Inside the transaction the RPC rejects a UUID that is not an active `owner` or `finance_staff` profile. This covers E1 save, autosave,
-  discard and promotion, E2 create, and the lifecycle and alert writes when they later open (E7, J4). Presentation moves from a direct table write to an RPC.
-  E2 create writes `created_by` and `created_by_assurance` from that verified UUID only, and refuses a payload that carries `created_by`. J4 writes
-  `resolved_by` and `resolved_by_assurance` the same way. The display name is still stored beside the UUID as the name at the time of writing.
+  and `authenticated`. Inside the transaction the RPC rejects a UUID that is not an active `owner` or `finance_staff` profile. This covers E1 save and
+  discard, E2 create including draft promotion, and the lifecycle and alert writes if a later reviewed change opens them (E7 in G9, J4 after release 1).
+  Presentation moves from a direct table write to an RPC. E2 create writes `created_by` and `created_by_assurance` from that verified UUID only, and refuses
+  a payload that carries `created_by`. J4's RPC writes `resolved_by` and `resolved_by_assurance` the same way. The display name is still stored beside the
+  UUID as the name at the time of writing.
+- **Promotion is part of E2, in one T2 transaction.** The new-estimate form carries one client-generated request key from first render (no write on
+  render). A resumed draft supplies the key stored on it. Save as draft persists the key on the draft, unique. E2 takes the key, plus the draft id when one
+  was saved, and inside one transaction: (a) if an estimate already carries the key, it returns that estimate and writes nothing, so a retry or a lost
+  response recovers; (b) if the key is bound to a draft, it requires that draft id, locks the draft and refuses unless the draft is live (not discarded, not
+  promoted, no GHL identity in its payload) and its last-saved stamp equals the one the form loaded, so a stale form refuses; (c) a draft id not bound to the
+  key refuses; (d) an unbound key with no draft id is a genuine fresh create. It writes the estimate from the server calculation and, for a draft, marks
+  it promoted with the estimate id and the verified actor in the same transaction. Unique constraints on the estimate's request key and on the draft's
+  promoted estimate let concurrent submits produce at most one estimate. The loser reads back the winner or refuses with zero writes. No separate
+  promotion call exists, and today's best-effort `markDraftPromoted` call is removed.
+- **What code enforces and what people enforce.** Code enforces at most one estimate per request key and per draft, and refuses a discarded, promoted,
+  GHL-linked, stale or unbound draft. It cannot tell one bid from another, so it cannot stop a person from starting a second fresh form for the same bid.
+  The G8 authorization, its pre-work evidence and its scope readback enforce one bid and one E2 (sections 12 and 13), and an extra row stops the pilot.
 - **History.** Older rows keep their legacy values (`selected_identity`, a name, or null, and null assurance on estimates and alerts) and are labeled
   legacy, never backfilled or rewritten. A discarded
   draft is soft-deleted and keeps its durable who-and-when record.
@@ -180,8 +198,8 @@ treated as possible until proven otherwise.
 | # | Operation | Effect | State | Condition |
 |---|---|---|---|---|
 | R1 | Read estimate and job list and detail pages, rates, scope library | Database reads | **Allowed** | No write on render. Job detail is **Held** until T5 removes the snapshot write from the render path. A page that calls an outside system at render is Held. |
-| E1 | Save, autosave and discard a draft | Local drafts table | **Allowed** in code once G4's attribution change persists the verified UUID (section 5), otherwise **Held**. Real use only under G8, for its single named bid, and otherwise held | The new-estimate form is available with its GHL prefill and search branches Held (E4). A draft carrying a GHL identity cannot be promoted, checked again at promotion inside the write. Before G8 nobody opens the form with real data, because autosave writes a draft. The app cannot tell one bid from another, so the G8 scope is enforced by the G8 authorization and checked by the G8 scope readback (section 13), not by a code switch. |
-| E2 | Create estimate, including draft promotion, with no GHL identity | Local rows and audit | **Allowed** in code once T2's RPC persists `created_by` as the verified UUID and `created_by_assurance` as `authenticated`, proven by pgTAP (section 11) and the catalog readback (section 12), otherwise **Held**. Real use only under G8: one estimate, for its single named bid | The server recomputes total, labor hours, labor dollars and the stored rate snapshot with the unmodified calculator and server-loaded rates. Markup is an input, accepted exactly as the existing validation allows (section 4), with no new rule. A non-null quoted price or override reason is refused, not ignored. Line prices are accepted only as a split of the server total, under the existing one-cent check, and never set or move the total. A draft payload is never trusted for price. |
+| E1 | Save as draft (explicit) and discard a draft | Local drafts table | **Allowed** in code once G4's attribution change persists the verified UUID (section 5), otherwise **Held**. Real use only under G8, for its single named bid, and otherwise held | The new-estimate form is available with its GHL prefill and search branches Held (E4). Promotion belongs to E2. Before G8 nobody enters real data in the form. A draft is written only by an explicit Save as draft. Autosave does not exist, is not in scope, and if added later needs its own review. The app cannot tell one bid from another, so the G8 scope is enforced by the G8 authorization and checked by the G8 scope readback (section 13), not by a code switch. |
+| E2 | Create estimate, including draft promotion, with no GHL identity | Local rows and audit | **Allowed** in code once T2's RPC persists `created_by` as the verified UUID and `created_by_assurance` as `authenticated`, proven by pgTAP (section 11) and the catalog readback (section 12), otherwise **Held**. Real use only under G8: one estimate, for its single named bid | Create and promotion are one T2 transaction bound to the form's request key (section 5): at most one estimate per key and per draft, and a discarded, promoted, GHL-linked, stale or unbound draft refuses inside the write. The server recomputes total, labor hours, labor dollars and the stored rate snapshot with the unmodified calculator and server-loaded rates. Markup is an input, accepted exactly as the existing validation allows (section 4), with no new rule. A non-null quoted price or override reason is refused, not ignored. Line prices are accepted only as a split of the server total, under the existing one-cent check, and never set or move the total. A draft payload is never trusted for price. |
 | E3 | Create estimate with a GHL identity (GHL-first) | Links to GHL, may move a stage | **Held** | G9 |
 | E4 | New-estimate GHL prefill and contact search | Reads live GHL data | **Held** | G9. The form works without them. |
 | E5 | Link, create contact or create opportunity | Writes GHL | **Held** | G9 |
@@ -193,7 +211,7 @@ treated as possible until proven otherwise.
 | J1 | Schedule job | Mints a job and budget, queues Calendar (main and crew), Slack and GHL | **Held** | G9 |
 | J2 | Cancel scheduled job | Queues Calendar deletion and GHL stage move | **Held** | G9 |
 | J3 | Resolve schedule exception, including dismiss | Can queue Calendar recreation or Slack | **Held** | G9 |
-| J4 | Resolve a job alert | Local for a category overrun alert, which sends no Slack. Today any alert by id, with no actor id | **Held** until proof is recorded, then **Allowed** for the local category overrun kind only. Calendar-watch, exception and every other alert stay **Held** | Opens only through T2's reviewed RPC, which resolves only an open alert whose fingerprint is a category overrun, checked inside the write, and sets `resolved_by` to the verified UUID and `resolved_by_assurance` to `authenticated`. Absent that proof it stays Held. |
+| J4 | Resolve a job alert | Local for a category overrun alert, which sends no Slack. Today any alert by id, with no actor id | **Held** throughout release 1 for every alert kind, whatever proof is recorded | G8 covers E1 and E2 only. No G7, G8, readback or recovery step writes or resolves any alert. A later reviewed change and Matt's go may open the local category overrun kind only, through T2's RPC, which resolves only an open alert whose fingerprint is a category overrun, checked inside the write, and sets `resolved_by` to the verified UUID and `resolved_by_assurance` to `authenticated`. Its pgTAP proof (section 11) is a future-design test and opens nothing in release 1. Calendar-watch, exception and every other alert stay Held. |
 | J5 | Create or correct a cost entry | Reconciliation, and a closed job can queue a reconciliation Slack message. Attribution is a name only | **Held** | An open-job entry may open only through a reviewed change that persists the verified Auth id and proves no outside effect. A closed-job entry stays Held until G9. |
 | J6 | Create a revenue entry | Name-only attribution. No correction path | **Denied** | Opens only by a later reviewed type-preserving correction linked to the original, with reason, time and verified actor. Refunds and credits are not a substitute for correcting a payment record. |
 | J7 | Forecast override | Local append-only | **Denied** | Not needed for the pilot |
@@ -288,19 +306,19 @@ with a failed id write, a lost reply, a retry and concurrent submits, and assert
 
 ## 9. Gates
 
-All gates start closed. Order: G1 first. G2 any time after G1 and before G5. G3 before G4. Then G4, G5, G6, G7, G8 in order. G9 is later and independent.
-No gate implies another.
+All gates start closed. Order: G1 first. G2 any time after G1 and before G5. G3 before G4. Then G4, G5, G6, G7, G8 in order. Every later G8
+authorization (a resume or a replacement) needs its own passed repeat G7 first (section 12). G9 is later and independent. No gate implies another.
 
 | Gate | Opens | Who | Scope and end |
 |---|---|---|---|
 | **G1** | This plan accepted | Matt | Documents only |
 | **G2** | Read-only identity inventory | Matt approves. A named executor separate from implementers and reviewers (proposed Claude Sonnet 5.5, Matt confirms) runs it | Reads only. Ends when results reach Matt |
 | **G3** | Design and build | (a) UX/UI designs delivered into Paper and approved by Matt before any implementation. (b) Dual adversarial design review of this plan. (c) Matt's explicit build go | Local commits only. Nothing applied or deployed |
-| **G4** | Migration applied | Matt's go, named executor | The exact dual-reviewed SQL only: the role CHECK, the actor UUID and assurance columns with their CHECKs, the paired assurance columns on estimates and alerts with their CHECKs and guard triggers, the extended estimate immutability trigger, and the attribution and predicate RPCs (section 5, T2). No pricing, formula or rate change |
+| **G4** | Migration applied | Matt's go, named executor | The exact dual-reviewed SQL only: the role CHECK, the actor UUID and assurance columns with their CHECKs and guard triggers, the paired assurance columns on estimates and alerts with their CHECKs and guard triggers, the extended estimate immutability trigger, the request-key and single-promotion constraints, and the attribution and predicate RPCs (section 5, T2). No pricing, formula or rate change |
 | **G5** | Enrollment | Matt only | Section 5 steps 2 to 5. Ends at the exact re-read |
 | **G6** | Restricted deploy | Matt's go, named executor | The exact reviewed commit, with the allowlist set from the re-read |
-| **G7** | Deployment verification (section 12) | Matt approves scope, and gives a separate go per person's sign-in | Ends on the result in current-state |
-| **G8** | The one authorized local new estimate | Matt. Needs G7 passed | For the single bid Matt names and nothing else: the E1 drafts, saves and autosave for it, one E2 estimate for it, and Jackson's comparable Fillout check (section 13). No quote, presentation, acceptance, sign-off, scheduling, GHL, Calendar, Slack, Gusto or other external work. Ends release 1 with the scope readback |
+| **G7** | Deployment verification (section 12), initial or repeat admission | Matt approves scope, and gives a separate go per person's sign-in | Ends on the result in current-state |
+| **G8** | The one authorized local new estimate | Matt, per authorization. Each needs a passed G7 after the last change and after any earlier authorization | One authorization names a single bid and nothing else: its E1 drafts (explicit saves and discards), one E2 estimate (promotion included), and Jackson's comparable Fillout check (section 13). E1 and E2 only: no alert, quote, presentation, acceptance, sign-off, scheduling, GHL, Calendar, Slack, Gusto or other external work. It does not carry to another bid, date or session. A resume or replacement is a new authorization (section 13). Ends with that authorization's scope readback, and release 1 ends when one passes with its E2 |
 | **G9** | The later handoff: quote, presentation and acceptance, booking, actuals, reconciliation, and any live effect | A separate later design, dual review and Matt's go per grant | Section 8. Not opened, implied or pre-authorized by G1 to G8 |
 
 ## 10. Tasks
@@ -316,12 +334,12 @@ input, formula, rate or financial calculation.
 |---|---|---|---|---|
 | D0 UX/UI for Matt's review in Paper: no-access page, sign-in flow, the held and denied states, the register entry points | Paper file only. No repo path | Named by the advisor | Matt | After G1, before any implementation (G3) |
 | T1 Contract | `web/src/lib/access/` (non-test), `web/src/lib/workforce/` | GPT-6.2 Sol | Claude Sonnet 5.5 | First, alone |
-| T2 Role, attribution and predicate migration, and pgTAP | new files in `supabase/migrations/` for the role CHECK, the actor UUID and assurance columns and CHECKs on drafts and presentations, the paired `created_by_assurance` and `resolved_by_assurance` columns with their CHECKs and guard triggers, the extended estimate immutability trigger, and the service-role-only RPCs for draft save, discard and promotion, estimate create, presentation, acceptance and reversal, and category-overrun alert resolution (actor UUID, eligibility check and in-write predicates, section 5 and 6), plus `supabase/tests/workforce_staff_role_test.sql` and `supabase/tests/pilot_attribution_predicates_test.sql` | GPT-6.2 Sol | Claude Sonnet 5.5 | With T1 once the role name and RPC signatures are frozen |
+| T2 Role, attribution and predicate migration, and pgTAP | new files in `supabase/migrations/` for the role CHECK, the actor UUID and assurance columns, CHECKs and guard triggers on drafts and presentations (immutable creator, discard, promotion and presenter actors, separate last saved by), the paired `created_by_assurance` and `resolved_by_assurance` columns with their CHECKs and guard triggers, the extended estimate immutability trigger, the request-key and single-promotion unique constraints, and the service-role-only RPCs for draft save and discard, estimate create with in-transaction draft promotion (section 5), presentation, acceptance and reversal, and category-overrun alert resolution, which stays Held in release 1 (actor UUID, eligibility check and in-write predicates, section 5 and 6), plus `supabase/tests/workforce_staff_role_test.sql` and `supabase/tests/pilot_attribution_predicates_test.sql` | GPT-6.2 Sol | Claude Sonnet 5.5 | With T1 once the role name and RPC signatures are frozen |
 | T3 Shell and auth flow | `web/src/proxy.ts`, `web/src/lib/supabase/proxyDecision.ts`, `web/src/app/(app)/layout.tsx`, `web/src/app/(app)/page.tsx`, `web/src/app/(app)/jobs/layout.tsx`, `web/src/app/(app)/estimates/layout.tsx`, `web/src/app/(app)/EstimatorChip.tsx`, `web/src/app/auth/`, `web/src/lib/estimator.ts` (deleted only after T4 and T5 land) | Claude Sonnet 5.5 | GPT-6.2 Sol | T4, T5 |
-| T4 Estimates | `web/src/app/(app)/estimates/` except its layout, `web/src/lib/estimates/` including `commercialLifecycle.ts`, `web/src/lib/ghl/`. Callers move to T2's RPCs with the verified Auth UUID on every path including drafts, create, status and correction; legacy history preserved; quoted price and override reason refused on create; markup handled exactly as today; E3 to E6 held; E7 held; E8 to E10 denied; GHL serializers unreachable from any allowed path | GPT-6.2 Sol | Claude Sonnet 5.5 | T3, T5 |
-| T5 Jobs, snapshot and dispatcher boundary | `web/src/app/(app)/jobs/` except its layout, `web/src/lib/jobs/` (including the snapshot write, `scheduleActions.ts`, `exceptionActions.ts`, `alertActions.ts` moved to T2's alert RPC), `web/src/lib/ledger/`, `web/src/lib/forecasts/`. No edge-function change | GPT-6.2 Sol | Claude Sonnet 5.5 | T3, T4 |
+| T4 Estimates | `web/src/app/(app)/estimates/` except its layout, `web/src/lib/estimates/` including `commercialLifecycle.ts`, `web/src/lib/ghl/`. Callers move to T2's RPCs with the verified Auth UUID on every path including drafts, create, status and correction; the form's request key sent on save and create, and the separate post-create promotion call removed; legacy history preserved; quoted price and override reason refused on create; markup handled exactly as today; E3 to E6 held; E7 held; E8 to E10 denied; GHL serializers unreachable from any allowed path | GPT-6.2 Sol | Claude Sonnet 5.5 | T3, T5 |
+| T5 Jobs, snapshot and dispatcher boundary | `web/src/app/(app)/jobs/` except its layout, `web/src/lib/jobs/` (including the snapshot write, `scheduleActions.ts`, `exceptionActions.ts`, `alertActions.ts` moved to T2's alert RPC and kept Held), `web/src/lib/ledger/`, `web/src/lib/forecasts/`. No edge-function change | GPT-6.2 Sol | Claude Sonnet 5.5 | T3, T4 |
 | T6 Proof suites | `web/src/lib/access/__tests__/` | Claude Sonnet 5.5 | GPT-6.2 Sol | After T3 to T5 |
-| T7 Runbooks for G2 and G7 | `docs/runbooks/` new page only | Claude Haiku 5.5 | GPT-6.2 Sol | With T6 |
+| T7 Runbooks for G2 and G7 (initial and repeat admission) | `docs/runbooks/` new page only | Claude Haiku 5.5 | GPT-6.2 Sol | With T6 |
 | T8 Close | `docs/work/current-state.md`, `BUILD_LOG.md` | Claude Haiku 5.5, one writer | Claude Sonnet 5.5 | Last |
 
 Each lane runs only its own directory's tests while siblings are active. One independent verifier runs the full suites once at the end, including the golden
@@ -334,19 +352,26 @@ This proves reviewed code and not the deployed environment, which section 12 che
   `pending`, `foreman`, a non-listed owner, a wrong Auth id, a missing variable, two or four ids, duplicate or malformed ids, a `getUser()` failure, and a
   signed-out replay of an old cookie. Each page redirects or shows the no-access page with zero repository or admin-client calls. Each action returns the fixed
   denial.
-- **Held and Denied rows (E3 to E10, J1 to J3, J5 to J7, J4 before its proof and J4 for any other alert kind).** Spies on every outbound client,
+- **Held and Denied rows (E3 to E10 and J1 to J7, including J4 for every alert kind).** Spies on every outbound client,
   `fetch`, RPC, outbox, push-state and retry table record zero calls and zero rows, including after a Held action is called repeatedly. An unconditional
   Held or Denied action reads no argument and no domain table.
-- **Conditional rows (E1 promotion, E2, J4 once open, and the unlinked E7 route as a G9 design test).** A malformed identifier, an unknown one, and a wrong
-  target (a linked estimate, an estimate with a job, a resolved alert, an alert of another kind) each refuse with zero writes and zero outbox, retry or
-  outside effects. A race test changes the classification between the read and the write (a link, push state or job appears, or the alert is resolved
-  concurrently) and proves the write refuses with the same zero effects. pgTAP runs these at the RPC level.
+- **Conditional rows (E2 including promotion, and as future-design tests that open nothing in release 1, J4 and the unlinked E7 route).** A
+  malformed identifier, an unknown one, and a wrong target (a linked estimate, an estimate with a job, a resolved alert, an alert of another kind) each
+  refuse with zero writes and zero outbox, retry or outside effects. A race test changes the classification between the read and the write (a link,
+  push state or job appears, or the alert is resolved concurrently) and proves the write refuses with the same zero effects. pgTAP runs these at the RPC level.
 - **Allowed rows.** For each, the same spies record zero outside calls and zero outbox, push-state or retry rows. The RPC bodies and triggers are read at the
   reviewed commit. pgTAP on a disposable test database asserts no outbox row after each allowed RPC.
 - **Attribution.** Every allowed write records the fixture's Auth UUID with `authenticated` assurance and the name at the time, including draft save,
-  autosave, discard and promotion. The CHECKs reject an `authenticated` row with no UUID. An RPC call with a UUID that is not an active `owner` or
-  `finance_staff` profile refuses. No protected action accepts an actor argument. Legacy rows are byte-identical before and after.
-- **Paired assurance (pgTAP).** Positive: an E2 create and a category-overrun resolution through the T2 RPCs store the fixture UUID with `authenticated`.
+  discard and promotion. The CHECKs reject an `authenticated` row with no UUID. An RPC call with a UUID that is not an active `owner` or
+  `finance_staff` profile refuses. No protected action accepts an actor argument. A payload actor, a direct table write of any actor column, and a change
+  to a set creator, discard, promotion or presenter actor each refuse with zero writes. A verified save by a second user updates last saved by and leaves
+  the creator unchanged. Legacy rows are byte-identical before and after.
+- **Promotion and recovery (pgTAP and action tests).** A fresh create with an unbound key makes one estimate. A retry with the same key, including after a
+  lost response, returns that estimate with zero new rows. Concurrent submits with one key, or for one draft, produce one estimate and the other refuses or
+  reads it back. Promotion and create commit or roll back together. Each refuses with zero writes: a discarded, promoted, GHL-linked or stale draft; a key
+  bound to a draft submitted without its draft id; a draft id bound to another key. A source scan fails if any separate promotion call remains.
+- **Paired assurance (pgTAP).** Positive: an E2 create and, as a future-design test only, a category-overrun resolution through the T2 RPCs store the
+  fixture UUID with `authenticated`.
   Negative, each refusing with zero writes: an `authenticated` row with a null actor, a payload `created_by`, an actor that differs from the RPC's verified
   actor, an ineligible UUID, a direct update of `created_by` or `created_by_assurance`, and a change to a resolved alert's `resolved_at`, `resolved_by` or
   `resolved_by_assurance`. Legacy states still pass: an estimate created by the existing create RPC with a null `created_by`, a legacy fixture seeded before
@@ -372,41 +397,68 @@ Matt's approval of the scope. Reads only, except the per-person sign-in in step 
 1. **Release identity.** A platform readback shows the live deployment is the reviewed commit. A catalog readback of the live database compares each
    deployed function definition, CHECK constraint, column and EXECUTE grant from G4 with the reviewed SQL itself. That explicitly includes the paired
    `created_by_assurance` and `resolved_by_assurance` columns and their CHECKs, both guard triggers with their functions, the extended estimate immutability
-   function with its trigger binding, and the E2 and J4 RPC bodies. A migration filename, version or history row is not proof.
+   function with its trigger binding, the draft and presentation actor guards, the request-key and single-promotion constraints, and the E2 (with
+   promotion) and J4 RPC bodies. A migration filename, version or history row is not proof.
 2. **Every address.** List the production domain, platform addresses, aliases and older deployments that respond. Record for each whether it runs guarded or
    older code. Any reachable open build is closed or protected before G8, which is a separate live change with its own go.
 3. **Anonymous probes.** Plain GET or HEAD only, and only to a fixed list proven by T6 to write nothing on render: `/`, `/estimates`, `/jobs`, `/auth/sign-in`
    and the no-access page. Never a detail route (so never `/jobs/[jobNumber]` or `/estimates/[id]`), never the auth callback and never an action. Each guarded
    one returns a redirect or the no-access page and no data. Action denial is Replay from section 11, not Verified live.
 4. **Sign-in, one person at a time.** Each of Matt, Dane and Jackson needs a separate go from Matt, because sign-in sends a login email and writes a session.
-   All three legs are mandatory and none is waived. Each reaches only the list pages and never opens the new-estimate form, because autosave writes a
-   draft. Each matches the private mapping exactly (person, Auth id, role, active),
+   All three legs are mandatory and none is waived. Each reaches only the list pages and never opens the new-estimate form, saves or submits anything.
+   Each matches the private mapping exactly (person, Auth id, role, active),
    signs out, and a replay of the old cookie denies. The mapping comparison is recorded privately and only its pass or fail appears anywhere else. A person
    who cannot sign in, or whose result does not match the mapping, is a failed leg.
    **Negative identity.** A live sign-in by an ineligible identity runs only if an existing identity already authorized for that use is available. None is
    created for it. Without one, that leg is recorded as Pending, and the offline denial suite (section 11) is mandatory and recorded as Replay, never as
    Verified live.
 5. **Independent paths.** A read-only inventory, as counts and states, of unprocessed and dead-lettered outbox rows, scheduled jobs and the functions and
-   crons that can write to GHL, Calendar or Slack, plus a baseline count of drafts and estimates carrying `authenticated` assurance, which must be zero.
+   crons that can write to GHL, Calendar or Slack, plus the admission readback below.
 6. **Config proof is behavioral.** A request that must deny and a request that must admit, never a listing of variable names.
+
+**Initial or repeat admission.** The mode comes from Matt's own private record of G8 authorizations, never from a row count, because a count cannot show
+whether work was lost or removed.
+- *Initial* (no G8 authorization has ever issued): drafts and estimates carrying `authenticated` attribution must number zero.
+- *Repeat* (every G7 after any G8 authorization issued, including after a rollback, a redeploy, or before a resume or replacement): before each G8
+  authorization's first write, the executor records privately, read-only, the ids, states, actors and stamps of every authenticated draft and estimate as
+  that authorization's pre-work evidence, held by Matt. The repeat readback reads every such row now, with the estimate mutation audit and the draft
+  promotion and discard records, and reconciles each against the pre-work evidence and scope readback of the authorization it belongs to. Every row
+  must be explained by exactly one authorization, with no extra row, no changed immutable value, no missing row and no weakened control (step 1). A
+  row written after the last evidence and before a post-write readback (a lost response, or work before a rollback) is admitted only once Matt
+  attributes it by its ids and actor to that authorization. It is never assumed. Retained rows stay as history and never count as current work of a
+  later authorization.
+- *Replay cases*, each required in the T7 runbook. After drafts only: the partial drafts are retained, and resuming one needs a new authorization naming
+  it, with the draft shown live and unchanged since the evidence. After E2: the estimate and its promoted draft are retained, and any further E2 for
+  that bid stops. Replacement with retained history: the earlier rows stay attributed to their authorization, the new evidence lists them, and the new
+  scope readback counts only rows after it. Tampering: a changed actor or stamp, a missing row, a promoted draft without its estimate, an estimate whose
+  draft or actor does not match, or an unexplained mutation audit row stops.
+- Any conflict or uncertainty stops, G8 stays closed, and Matt reconciles. Nothing is rewritten or deleted to make a readback pass.
 
 G7 passes only if steps 1 to 6 pass for all three people, with the negative identity leg either passed live or Pending with its Replay proof recorded. A
 failing or skipped required step has no waiver. Results go to `docs/work/current-state.md` in the location vocabulary, with no identifiers. Any later
-change to the build, migration or environment, other than entering data, voids the result and the checks repeat. A failed or missing check keeps G8 closed.
+change to the build, migration or environment, other than entering data under an open G8 authorization, voids the result and the checks repeat, in
+repeat mode once any G8 authorization has issued. A failed or missing check keeps G8 closed.
 
 ## 13. Pilot sequence
 
 **Release 1, after G8. This is the whole of release 1's pilot.**
-1. Matt confirms the pilot bid. It is fresh, unscheduled and not excluded (section 6). No prior job record or Gusto project exists for it. Estimate 1431
-   is excluded.
-2. Jackson builds it once in the app (its E1 drafts and autosave, then one E2 estimate, with any markup the existing validation accepts) and once in
-   Fillout. Compare total, person-hours and labor dollars. Label any variance from evidence and otherwise unknown. Fillout is never adopted automatically and
-   no price moves. This comparison is required. No other bid gets a real draft or estimate under G8.
-3. **Scope readback.** A named executor reads, read-only from the database, every draft and estimate carrying `authenticated` assurance. Matt confirms
-   privately that each belongs to the named bid and that exactly one E2 estimate exists. Any other row stops the pilot and goes to Matt. Nothing is deleted
-   or rewritten, and that row is excluded. The readback calls no GHL, Calendar, Slack or Gusto, and the offline proof (section 11) shows E1 and E2 make no
-   outside call.
-4. Release 1 ends here. The app records no quote, presentation, acceptance, booking, job number, actuals or payroll for this bid.
+1. Matt confirms the pilot bid. It is fresh, unscheduled and not excluded (section 6). No prior job record, Gusto project or app estimate exists for it.
+   Estimate 1431 is excluded. The pre-work evidence for this authorization is recorded (section 12) before any write.
+2. Jackson builds it once in the app (any E1 drafts, saved explicitly, then one E2 estimate that promotes the draft in the same transaction, with any
+   markup the existing validation accepts) and once in Fillout. Compare total, person-hours and labor dollars. Label any variance from evidence and
+   otherwise unknown. Fillout is never adopted automatically and no price moves. This comparison is required. No other bid gets a real draft or estimate
+   under this authorization.
+3. **Scope readback.** A named executor reads, read-only from the database, every draft and estimate carrying `authenticated` attribution, and the mutation
+   audit. Matt confirms privately that every row absent from the pre-work evidence belongs to the named bid, that exactly one E2 estimate exists for it
+   (or none, with the drafts recorded as partial under step 4), and that every retained row is unchanged. Any other row stops the pilot and goes to
+   Matt. Nothing is deleted or rewritten, and that row is excluded. No step of the run, readback or recovery writes any alert (J4 stays Held). The
+   readback calls no GHL, Calendar, Slack or Gusto, and the offline proof (section 11) shows E1 and E2 make no outside call.
+4. **Resume or replacement.** If the authorization ends before its E2 (partial drafts), with an uncertain result, or across a rollback, nothing continues
+   on it. Matt may issue a new scoped G8 authorization, after a passed repeat G7, naming either the same bid with its known draft ids or a replacement bid.
+   Resuming the same bid promotes its live draft and never makes a second E2 for a bid that already has one. A replacement leaves the earlier rows as
+   retained history, never admitted as current. No permission is implied by an earlier authorization.
+5. Release 1 ends when a scope readback passes with its one E2 and its Fillout comparison. The app records no quote, presentation, acceptance, booking,
+   job number, actuals or payroll for this bid.
 
 **Normal operations continue unchanged.** Staff quote and book this customer on their normal timeline, outside the app, exactly as today. Dane never
 pauses or delays a quote or booking for the pilot. If the job is quoted or booked outside the G9 handoff, it leaves the app trial for good and is never
@@ -425,7 +477,8 @@ shifts and actuals, then reconciliation of all paid hours and dollars, with any 
 - Rollback, in order, and never automatic. (1) Set the affected profiles inactive. The guarded build reads the profile on every request, so confirm it with an
   actual denied request once G7 has shown this. (2) Redeploy the last known good restricted build, identified and reviewed before G6, and read back what is
   live. (3) With Matt's go, apply platform-level protection and confirm it by request. The owner of each step is named before G6, and G7 repeats after any
-  rollback.
+  rollback, in repeat mode once any G8 authorization has issued (section 12). Rows written before a rollback and its post-write readback are reconciled
+  there, never deleted or rewritten, and no open G8 authorization survives a rollback.
 - The hard stops govern this app's web actions only. They do not stop queued outbox events, scheduled functions, writes made directly in other systems or
   older deployments. Section 12 step 5 inventories them, and G9 requires them blocked or proven inert.
 - Rollback restricts access and removes no data. Reverting the role CHECK needs its own migration review, with no `finance_staff` row present. The
