@@ -45,6 +45,87 @@ Supabase project for all functions: `eiqqqwajmcpcwhvxxnhx`.
 
 ## Entries
 
+### 2026-12-14 — Session 26 · Phase 1 scope, read-only checks, pilot access plan and Paper UX handoff (closed, docs only)
+
+The session is closed. Claude Sonnet 5.5 is the single close writer and edited only this entry and
+[current state](docs/work/current-state.md). Both are in one close commit whose SHA is not recorded here. The close
+was written against `main` at `48e053cdff88b4bc4cbace3f31e44c8286cc1374` with a clean index. No code, migration,
+function, deployment or live system changed. Nothing is Pushed, Deployed or Verified live, and no rollback was needed.
+
+**Committed this session (local, not Pushed).** Eight plan-only commits on top of `9fe7e9b31ef5751e9a4b3421290ca5e1bd1e982f`
+(`ec08498`, `5b4365a`, `9c70815`, `19fb6ac`, `c90e804`, `e1048b9`, `23e4bda`, `48e053c`). They add only the
+[pilot access plan](docs/work/2026-12-14-pilot-access-plan.md), blob `9a031be29fa65ebb24a41ae137966c57ab383d9c`,
+which is the source of truth. It is design only and implies no production readiness. Cached parity at close is 18 ahead
+and 0 behind `origin/main` at `9af8a9efac5fee65ab9d6cc8e36d48cf2f21e6af`, with no fetch at close. Origin parity was
+live only at session start, when local was 10 ahead.
+
+**Approvals used.** Matt approved scoped Phase 1, the named model assignments under the
+[model policy](CLAUDE.md#standing-instructions), four read-only checks and local commits for the plan. The four
+checks were fetch and parity, Vercel and Supabase access, the estimate 1431 GHL opportunity and document, and app
+versus Airtable estimate counts. All are complete. None was a real-cost count. No other live action was approved. There
+was no push, deploy, migration, sign-in, probe write, estimate retry, Gusto access, invitation, deletion, or Slack
+or other external write. No new approval covers any live account or data.
+
+**Decisions by Matt (chat, December 14).** Matt, Dane and Jackson are equals with full financial visibility including
+payroll dollars and margins. Each may enter and correct actual costs and revenue, and any one may sign off
+reconciliation once enabled. No payroll admin, published margin or agent access is granted. After the plan, the Q7
+request and its clarification Matt said "Go with your recommendation". That records G1 accepted and the Q7 design
+choice for a tightly scoped read-only comparison after a lost confirmation, allowed only once exactly one authorized
+saved estimate is verified. A separate repeat G7 and a scoped G8 are still required, and no live authorization
+follows. Q8, a same-bid restart with no surviving draft or estimate, stays deferred. A manual customer-safe HighLevel
+quote is the recommendation illustrated for the later pilot and authorizes no send or push. The current GHL push
+carries internal economics and stays held. Release 1 ends with restricted access, then one separately authorized
+fresh unscheduled app bid compared with Fillout, and it includes no send, booking, actuals or payroll. A later G9
+needs its own design and authorization before using Schedule job on the exact accepted version. That yields one
+permanent `JOB-XXXX` with baseline revenue, estimated person-hours and labor dollars, then manual Gusto coding and a
+reconciliation of all paid hours and dollars. The goal is gross margin and profitability by job, crew and company,
+as evidence for estimating and field efficiency, with Slack agents on shared authorized context later. No price or
+margin formula changes.
+
+**Reviews.** Both independent blind design reviewers passed the last fix range, base
+`23e4bdae4b900e409299f2dae7f78dd5c1042529` to head `48e053cdff88b4bc4cbace3f31e44c8286cc1374`. Claude Opus 5.5
+returned APPROVE WITH NITS. The independent GPT-6.3 Astra reviewer, High reasoning and Standard speed, returned
+APPROVE. All earlier majors and blockers are closed. A neutral GPT-6.2 Sol check deferred two nonblocking items.
+F8 Minor needs immutable draft-key enforcement with pgTAP in T2 before G4, plus a catalog check at G7. N1 Nit covers
+the two discard surfaces and a read-only legacy draft missing its key or stamp. Paper represents it, and D0 and T4
+must verify it in implementation before G8. Both are unresolved, with no code written.
+
+**Paper UX.** Matt requested Paper after G1. D0 delivered 19 editable sample boards by GPT-6.2 Sol at
+https://app.paper.design/file/01M9VVGWPVW4TG4RG7VJY3Q91B on three pages. Pa1 Access and estimates holds 11 pilot
+boards. Pa2 Scheduling and labor holds 5 and Pa3 Job performance holds 3, both later concepts. Designers inspected
+screenshots. Matt has not yet approved the UX/UI. This was the only external deliverable. The G2 identity inventory
+remains a separate unapproved read, and there is no further live, release or push authority.
+
+**Facts carried from the checks.** The December 14 access check failed. One active owner was observed, individual
+accounts are not confirmed, and anonymous HEAD requests reached the jobs and estimates list pages. Source shows
+privileged action gaps. No sign-in, write probe or real-cost query ran, and no real financial entry exists in the
+app. Estimate 1431 has a 422 on its document push, no document and no retry. Adoption is 0 real app estimates
+against 495 raw Airtable records, a count and not 495 verified bids. Staff add Calendar events by hand, and an app
+booking of the same job can duplicate it. Manually created Gusto projects can be chosen at clock-in. The Gusto export,
+corrections and coverage of all paid time are unknown. The register owner and location are pending. BL-8, BL-6 and
+the September carryovers stay open.
+
+**Test evidence (Replay).** All of it is Replay at `9fe7e9b31ef5751e9a4b3421290ca5e1bd1e982f` from the named lane, offline,
+under a sandbox with network, worktree writes and dotenv denied. Nothing was re-run at close and the eight later
+commits are plan-only. No test covers the new controls, a browser or production. Vitest was started through its API
+after the CLI failed with EPERM on dotenv. From `web/`, with the runner
+`run_vitest() { /usr/bin/env -i PATH=/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin /usr/local/bin/node --input-type=module -e 'import { startVitest } from "vitest/node"; const [pattern,...files] = process.argv.slice(1); await startVitest("test",files,{watch:false, cache:false, testNamePattern:pattern || undefined},{envDir:false, configLoader:"runner"});' -- "$@"; }`
+the first command was `run_vitest '' src/lib/jobs/__tests__/{validate,scheduleVisibility,repo}.test.ts src/lib/estimates/__tests__/{commercialLifecycle,lifecycle}.test.ts`
+and 93 passed. The second was `run_vitest 'scheduleEstimateAction|presentEstimateAction|recordEstimateAcceptanceAction' 'src/app/(app)/jobs/__tests__/actions.test.ts' 'src/app/(app)/estimates/__tests__/actions.test.ts'`
+and 19 passed with 91 filtered. From the repo root,
+`/usr/bin/env -i DENO_DIR=/Users/mattrisenmay/Library/Caches/deno /opt/homebrew/bin/deno test --cached-only --frozen --deny-net --deny-env --deny-run --deny-write --filter '/buildScheduleCalendarEventBody|job\.scheduled|a succeeded row/' supabase/functions/integration-dispatcher/handlers_test.ts`
+passed 19 with 21 filtered. That totals 131 offline passes.
+
+**Local, uncommitted and not aligned.** Fifteen other tracked docs and the untracked blank
+[pilot worksheet](docs/work/scheduled-job-pilot.md) remain Local. This close hashed them before and after and did not
+touch them. Their draft check found fixes still needed, including a stale Fillout requirement and older next actions.
+The Committed plan and Matt's December 14 decisions override those broad pilot drafts. Align them to the plan before
+anyone relies on them. Nothing is staged.
+
+**Next session.** Resume with Matt's feedback on Paper. Confirm fixes or approval and get an explicit UX/UI decision.
+A separate G3 local build go is needed before any implementation. Release 1 then closes with one separately authorized
+fresh bid compared with Fillout. `NEXT_SESSION_PROMPT.md` was not touched.
+
 ### 2026-12-14 — Session 25 · Session procedures, pilot plan and review policy amendment (docs only)
 
 Matt approved formalizing session start, close and reviews, and updating the implementation plan before Phase 1.
